@@ -59,21 +59,18 @@ jobs:
         run: poetry run pytest tests
 
       - name: Upload coverage reports
-        # Only upload coverage if we have a token (skip for Dependabot PRs)
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' && (github.event_name != 'pull_request' || github.actor != 'dependabot[bot]')
+        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14'
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
+        env:
+          TRUSTED_EVENT: &trusted-event >-
+            ${{ github.event_name == 'push' ||
+                (github.event_name == 'pull_request' &&
+                 github.event.pull_request.head.repo.full_name == github.repository &&
+                 github.event.pull_request.user.login != '' &&
+                 github.event.pull_request.user.login != 'dependabot[bot]' &&
+                 github.actor != '' && github.actor != 'dependabot[bot]') }}
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage.xml
-          flags: unittests
-          name: python-sdk
-          fail_ci_if_error: false
-
-      - name: Upload coverage reports (tokenless)
-        # Use tokenless upload for Dependabot PRs
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' && github.event_name == 'pull_request' && github.actor == 'dependabot[bot]'
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
-        with:
+          token: ${{ env.TRUSTED_EVENT == 'true' && secrets.CODECOV_TOKEN || '' }}
           files: ./coverage.xml
           flags: unittests
           name: python-sdk
@@ -91,7 +88,7 @@ jobs:
   python-e2e:
     runs-on: ubuntu-latest
     needs: python
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: *trusted-event
     env:
       POETRY_VERSION: "2.4.1"
       PYTHON_SDK_E2E: "1"
