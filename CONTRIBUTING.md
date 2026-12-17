@@ -1,4 +1,17 @@
-# Contributing
+# Contributing to this SDK
+
+Found a bug, a gap in the docs, or a feature you need? We'd love to hear from you. Please [open an Issue](https://github.com/transloadit/python-sdk/issues) rather than a pull request. You don't need to write a patch.
+
+- **Bug:** Tell us your SDK and runtime versions, what you expected, and what happened. A small example with private data removed helps us reproduce it.
+- **Feature or docs:** Tell us what you're trying to do and what's getting in the way.
+
+**Security concerns:** Please [report them privately](https://transloadit.com/security/) to support@transloadit.com, not in an Issue or pull request. Never post credentials or customer data.
+
+## Why we use Issues
+
+We're moving toward generating our SDKs from a shared API contract. A patch made only here can be overwritten or leave other SDKs out of sync. Our team builds and tests accepted changes at the source — in the contract, the generator, or the SDK itself — using our quality and security checks.
+
+We reserve pull requests for maintainers and approved automation. We close external pull requests without merging, including small fixes and documentation changes. If you've already sent one, we'll carry any actionable, non-sensitive feedback into an Issue and link it before closing. There's no need to file it again.
 
 ## Releasing
 
