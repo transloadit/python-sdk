@@ -12,12 +12,12 @@ usage() {
 Usage: scripts/notify-registry.sh [options]
 
 Options:
-  --dry-run         Build the package but skip publishing to PyPI
+  --dry-run         Build without loading .env, using credentials or publishing
   -h, --help        Show this help text
 
 Environment:
-  PYPI_TOKEN   API token with upload rights for pypi.org. This variable can
-               optionally be defined in .env
+  PYPI_TOKEN   Required only for publishing to pypi.org. Export it or set it
+               in .env
 EOF
 }
 
@@ -49,31 +49,63 @@ configure_platform() {
   :
 }
 
-run_outside_container() {
+clear_pypi_tokens() {
+  unset PYPI_TOKEN PYPI_API_TOKEN "${!POETRY_PYPI_TOKEN_@}"
+}
+
+save_dry_run_artifacts() {
+  local workspace=$1 file stale=()
+  if [[ -L dist ]]; then
+    err "Refusing to write build artifacts through a dist symlink."
+    exit 1
+  fi
+  shopt -s nullglob
+  local packages=(
+    "$workspace"/dist/pytransloadit-[0-9]*.whl
+    "$workspace"/dist/pytransloadit-[0-9]*.tar.gz
+  )
+  if (( ${#packages[@]} == 0 )); then
+    err "The build produced no package artifacts."
+    exit 1
+  fi
+  local distribution='^dist/pytransloadit-[0-9]+\.[0-9]+\.[0-9]+(\.tar\.gz|-py3-none-any\.whl)$'
+  for file in dist/pytransloadit-*; do
+    if [[ "$file" =~ $distribution && -f "$file" && ! -e "$workspace/$file" ]]; then
+      stale+=("$file")
+    fi
+  done
+  mkdir -p dist
+  mv "${packages[@]}" dist/
+  if (( ${#stale[@]} )); then
+    rm -f -- "${stale[@]}"
+  fi
+}
+
+run_outside_container() (
+  local dry_run=$1 workspace=$PWD
+  if [[ "$dry_run" == "1" ]]; then
+    mkdir -p "$CACHE_ROOT"
+    workspace=$(mktemp -d "$CACHE_ROOT/notify.XXXXXXXX")
+    [[ "$workspace" == /* ]] || workspace="$PWD/$workspace"
+    trap 'rm -rf -- "$workspace"' EXIT
+    git ls-files -z -- ':!.env' | tar -cf - --null --no-recursion -T - | tar -xf - -C "$workspace"
+  fi
+
   ensure_docker
   configure_platform
 
-  mkdir -p "$CACHE_ROOT" "$POETRY_CACHE_DIR" "$PIP_CACHE_DIR" "$HOME_DIR"
-
-  local build_args=()
+  local build_args=(-t "$IMAGE_NAME")
   if [[ -n "${DOCKER_PLATFORM:-}" ]]; then
     build_args+=(--platform "$DOCKER_PLATFORM")
   fi
-  build_args+=(-t "$IMAGE_NAME" -f Dockerfile .)
 
-  docker build "${build_args[@]}"
+  docker build "${build_args[@]}" - < "$workspace/Dockerfile"
 
   local docker_args=(
     --rm
     --user "$(id -u):$(id -g)"
-    -e HOME=/workspace/$HOME_DIR
-    -e POETRY_CACHE_DIR=/workspace/$POETRY_CACHE_DIR
     -e POETRY_VIRTUALENVS_IN_PROJECT=false
-    -e PIP_CACHE_DIR=/workspace/$PIP_CACHE_DIR
-    -v "$PWD":/workspace
-    -v "$PWD/$POETRY_CACHE_DIR":/workspace/"$POETRY_CACHE_DIR"
-    -v "$PWD/$PIP_CACHE_DIR":/workspace/"$PIP_CACHE_DIR"
-    -v "$PWD/$HOME_DIR":/workspace/"$HOME_DIR"
+    -v "$workspace:/workspace"
     -w /workspace
   )
 
@@ -81,20 +113,31 @@ run_outside_container() {
     docker_args+=(--platform "$DOCKER_PLATFORM")
   fi
 
-  if [[ -f .env ]]; then
-    docker_args+=(--env-file "$PWD/.env")
-  fi
-
-  if [[ -n "${PYPI_TOKEN:-}" ]]; then
-    docker_args+=(-e "PYPI_TOKEN=${PYPI_TOKEN}")
-  fi
-
-  if [[ $# -gt 0 ]]; then
-    exec docker run "${docker_args[@]}" "$IMAGE_NAME" scripts/notify-registry.sh --inside-container "$@"
+  if [[ "$dry_run" == "1" ]]; then
+    docker_args+=(-e HOME=/tmp)
   else
-    exec docker run "${docker_args[@]}" "$IMAGE_NAME" scripts/notify-registry.sh --inside-container
+    mkdir -p "$HOME_DIR" "$POETRY_CACHE_DIR" "$PIP_CACHE_DIR"
+    docker_args+=(
+      -e "HOME=/workspace/$HOME_DIR"
+      -e "POETRY_CACHE_DIR=/workspace/$POETRY_CACHE_DIR"
+      -e "PIP_CACHE_DIR=/workspace/$PIP_CACHE_DIR"
+    )
+    if [[ -f .env ]]; then
+      docker_args+=(--env-file "$PWD/.env")
+    fi
+    if [[ -n "${PYPI_TOKEN:-}" ]]; then
+      docker_args+=(-e PYPI_TOKEN)
+    fi
   fi
-}
+
+  docker run "${docker_args[@]}" "$IMAGE_NAME" bash -c \
+    'source scripts/notify-registry.sh; publish_inside_container "$1"' bash "$dry_run"
+
+  if [[ "$dry_run" == "1" ]]; then
+    save_dry_run_artifacts "$workspace"
+    err "Dry run complete. Built artifacts in dist/ but skipped publishing."
+  fi
+)
 
 load_env_var() {
   local var_name=$1
@@ -109,7 +152,12 @@ load_env_var() {
 }
 
 verify_repo_state() {
-  if [[ -n "$(git status --porcelain)" ]]; then
+  local status
+  if ! status=$(git status --porcelain --untracked-files=normal); then
+    err "Could not verify Git working tree status."
+    exit 1
+  fi
+  if [[ -n "$status" ]]; then
     err "Git working tree is not clean. Commit or stash changes before publishing."
     exit 1
   fi
@@ -135,65 +183,67 @@ verify_versions_consistent() {
     exit 1
   fi
   # Dry runs can build a prepared release before its release date is set.
-  if [[ "$dry_run" == "0" ]] && grep -Eq "^### ${version}[[:space:]/]+Unreleased([[:space:]/]|$)" CHANGELOG.md; then
+  if [[ "$dry_run" != "1" ]] && grep -Eq "^### ${version}[[:space:]/]+Unreleased([[:space:]/]|$)" CHANGELOG.md; then
     err "CHANGELOG.md still marks ${version} as Unreleased. Set the release date before publishing."
     exit 1
   fi
 }
 
 publish_inside_container() {
-  local dry_run=0
+  local -r dry_run=$1
 
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --inside-container)
-        shift
-        ;;
+  if [[ "$dry_run" == "1" ]]; then
+    clear_pypi_tokens
+  else
+    load_env_var "PYPI_TOKEN"
+    if [[ -z "${PYPI_TOKEN:-}" ]]; then
+      err "PYPI_TOKEN is not set. Export it or add it to .env before publishing."
+      exit 1
+    fi
+    export POETRY_PYPI_TOKEN_PYPI="$PYPI_TOKEN"
+  fi
+
+  verify_versions_consistent "$dry_run"
+
+  rm -rf dist
+  poetry build
+
+  if [[ "$dry_run" != "1" ]]; then
+    poetry publish --no-interaction --no-ansi
+    err "Published package to pypi.org."
+  fi
+}
+
+main() {
+  local arg dry_run=0
+  for arg in "$@"; do
+    case "$arg" in
       --dry-run)
         dry_run=1
-        shift
         ;;
       -h|--help)
         usage
         exit 0
         ;;
       *)
-        err "Unknown option: $1"
+        err "Unknown option"
         usage
         exit 1
         ;;
     esac
   done
 
-  load_env_var "PYPI_TOKEN"
-  if [[ -z "${PYPI_TOKEN:-}" ]]; then
-    err "PYPI_TOKEN is not set. Export it or add it to .env before publishing."
-    exit 1
-  fi
-  export POETRY_PYPI_TOKEN_PYPI="$PYPI_TOKEN"
-
-  verify_repo_state
-  verify_versions_consistent "$dry_run"
-
-  rm -rf dist
-  poetry build
-
   if [[ "$dry_run" == "1" ]]; then
-    err "Dry run complete. Built artifacts in dist/ but skipped publishing."
-    exit 0
+    clear_pypi_tokens
   fi
 
-  poetry publish --no-interaction --no-ansi
-  err "Published package to pypi.org."
+  unset CDPATH GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE
+  unset GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
+  cd -P -- "$(dirname "${BASH_SOURCE[0]}")/.."
+  verify_repo_state
+  run_outside_container "$dry_run"
 }
 
-main() {
-  if [[ "${1:-}" != "--inside-container" ]]; then
-    run_outside_container "$@"
-    return
-  fi
-
-  publish_inside_container "$@"
-}
-
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
