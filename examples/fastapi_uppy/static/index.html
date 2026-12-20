@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Transloadit — FastAPI + Uppy Dashboard</title>
+    <link
+      rel="stylesheet"
+      href="https://releases.transloadit.com/uppy/v5.1.2/uppy.min.css"
+    />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #ffffff;
+        color: #0f172a;
+        font-family:
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+      }
+      .page {
+        max-width: 42rem;
+        margin: 0 auto;
+        padding: 2.5rem 1.25rem 3.5rem;
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.375rem;
+        padding: 0.25rem 0.625rem;
+        border-radius: 9999px;
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-size: 0.75rem;
+        font-weight: 600;
+        margin-bottom: 0.75rem;
+      }
+      .header {
+        margin-bottom: 1.5rem;
+      }
+      .title {
+        margin: 0;
+        font-size: 1.75rem;
+        font-weight: 700;
+        line-height: 1.25;
+        letter-spacing: -0.02em;
+      }
+      .subtitle {
+        margin: 0.5rem 0 0;
+        font-size: 0.9375rem;
+        line-height: 1.5;
+        color: #475569;
+      }
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+      }
+      .dashboard-frame {
+        border: 1px solid #e2e8f0;
+        border-radius: 0.75rem;
+        overflow: hidden;
+        background: #ffffff;
+      }
+      .status {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+        border-radius: 0.625rem;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        color: #334155;
+        font-size: 0.875rem;
+      }
+      .status-success {
+        border-color: #bbf7d0;
+        background: #f0fdf4;
+        color: #166534;
+      }
+      .alert {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+        border-radius: 0.625rem;
+        border: 1px solid #fecaca;
+        background: #fef2f2;
+        color: #991b1b;
+        font-size: 0.875rem;
+      }
+      .dismiss-btn {
+        border: 1px solid #fca5a5;
+        background: #ffffff;
+        color: #991b1b;
+        border-radius: 0.375rem;
+        padding: 0.25rem 0.625rem;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .results-heading {
+        margin: 0 0 0.75rem;
+        font-size: 1rem;
+        font-weight: 600;
+      }
+      .result-card {
+        margin: 0 0 1rem;
+        padding: 1rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.75rem;
+        background: #ffffff;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      }
+      .media-image {
+        display: block;
+        width: 100%;
+        max-height: 24rem;
+        object-fit: contain;
+        border-radius: 0.5rem;
+        background: #f8fafc;
+      }
+      .media-video {
+        display: block;
+        width: 100%;
+        border-radius: 0.5rem;
+        background: #0f172a;
+      }
+      .media-audio {
+        display: block;
+        width: 100%;
+        margin-top: 0.75rem;
+      }
+      .thumb-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+        gap: 1rem;
+      }
+      .checkerboard {
+        padding: 1rem;
+        border-radius: 0.5rem;
+        background-color: #f8fafc;
+        background-image:
+          linear-gradient(45deg, #e2e8f0 25%, transparent 25%),
+          linear-gradient(-45deg, #e2e8f0 25%, transparent 25%),
+          linear-gradient(45deg, transparent 75%, #e2e8f0 75%),
+          linear-gradient(-45deg, transparent 75%, #e2e8f0 75%);
+        background-size: 16px 16px;
+        background-position:
+          0 0,
+          0 8px,
+          8px -8px,
+          -8px 0;
+      }
+      .checkerboard .media-image {
+        background: transparent;
+      }
+      .caption {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        margin-top: 0.75rem;
+        padding-top: 0.625rem;
+        border-top: 1px solid #f1f5f9;
+        font-size: 0.8125rem;
+        color: #475569;
+      }
+      .caption-path {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .caption-link {
+        flex-shrink: 0;
+        color: #2563eb;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .caption-link:hover {
+        text-decoration: underline;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="header">
+        <span id="stack-badge" class="badge">Python • FastAPI + Uppy</span>
+        <h1 id="page-title" class="title">Upload an image</h1>
+        <p id="page-subtitle" class="subtitle">
+          Upload directly from the browser with Uppy; FastAPI signs Assembly options and verifies
+          every receipt server-side.
+        </p>
+      </header>
+
+      <div class="stack">
+        <div class="dashboard-frame">
+          <div id="uppy-dashboard"></div>
+        </div>
+
+        <div id="status-banner" role="status" aria-live="polite" class="status hidden"></div>
+
+        <div id="error-banner" role="alert" class="alert hidden">
+          <span id="error-text"></span>
+          <button id="dismiss-error" type="button" class="dismiss-btn">Dismiss</button>
+        </div>
+
+        <section id="results-section" class="hidden" aria-label="Processed outputs">
+          <h2 id="results-heading" class="results-heading">Stored result</h2>
+          <div id="results-container"></div>
+        </section>
+      </div>
+    </main>
+
+    <script type="module">
+      import {
+        Dashboard,
+        Transloadit,
+        Uppy,
+      } from "https://releases.transloadit.com/uppy/v5.1.2/uppy.min.mjs";
+
+      const titleEl = document.getElementById("page-title");
+      const subtitleEl = document.getElementById("page-subtitle");
+      const badgeEl = document.getElementById("stack-badge");
+      const statusEl = document.getElementById("status-banner");
+      const errorEl = document.getElementById("error-banner");
+      const errorTextEl = document.getElementById("error-text");
+      const dismissBtn = document.getElementById("dismiss-error");
+      const resultsSection = document.getElementById("results-section");
+      const resultsHeading = document.getElementById("results-heading");
+      const resultsContainer = document.getElementById("results-container");
+
+      let requestSeq = 0;
+
+      function setStatus(message, isSuccess = false) {
+        if (!message) {
+          statusEl.className = "status hidden";
+          statusEl.textContent = "";
+          return;
+        }
+        statusEl.textContent = message;
+        statusEl.className = isSuccess ? "status status-success" : "status";
+      }
+
+      function setError(message) {
+        if (!message) {
+          errorEl.classList.add("hidden");
+          errorTextEl.textContent = "";
+          return;
+        }
+        errorTextEl.textContent = message;
+        errorEl.classList.remove("hidden");
+      }
+
+      dismissBtn.addEventListener("click", () => setError(null));
+
+      function renderCaption(path, href, label) {
+        const cap = document.createElement("figcaption");
+        cap.className = "caption";
+        const span = document.createElement("span");
+        span.className = "caption-path";
+        span.textContent = path;
+        cap.append(span);
+        if (href) {
+          const link = document.createElement("a");
+          link.className = "caption-link";
+          link.href = href;
+          link.target = "_blank";
+          link.rel = "noreferrer";
+          link.textContent = label;
+          cap.append(link);
+        }
+        return cap;
+      }
+
+      function renderAssets(useCase, assets) {
+        resultsContainer.innerHTML = "";
+        resultsSection.classList.remove("hidden");
+
+        if (assets.every((a) => a.exportOnly)) {
+          resultsHeading.textContent = "Exported to external bucket";
+          for (const asset of assets) {
+            const card = document.createElement("figure");
+            card.className = "result-card";
+            card.append(renderCaption(asset.path, asset.href, "Open signed URL"));
+            resultsContainer.append(card);
+          }
+          return;
+        }
+
+        if (useCase === "document") {
+          resultsHeading.textContent = `Page previews (${assets.length})`;
+          const grid = document.createElement("div");
+          grid.className = "thumb-grid";
+          assets.forEach((asset, index) => {
+            const card = document.createElement("figure");
+            card.className = "result-card";
+            const img = document.createElement("img");
+            img.src = asset.href;
+            img.alt = `Page ${index + 1} preview`;
+            img.className = "media-image";
+            card.append(img, renderCaption(asset.path, asset.href, "Open PNG"));
+            grid.append(card);
+          });
+          resultsContainer.append(grid);
+          return;
+        }
+
+        if (useCase === "audio") {
+          const waveform = assets.find(
+            (a) => (a.mime || "").startsWith("image/") || a.path.endsWith(".png"),
+          );
+          const track = assets.find(
+            (a) => (a.mime || "").startsWith("audio/") || a.path.endsWith(".mp3"),
+          );
+          if (!waveform || !track) {
+            throw new Error("Assembly did not return both an MP3 and a waveform PNG.");
+          }
+          resultsHeading.textContent = "Encoded audio";
+          const card = document.createElement("figure");
+          card.className = "result-card";
+          const img = document.createElement("img");
+          img.src = waveform.href;
+          img.alt = "Generated audio waveform";
+          img.className = "media-image";
+          const audio = document.createElement("audio");
+          audio.controls = true;
+          audio.preload = "metadata";
+          audio.src = track.href;
+          audio.className = "media-audio";
+          card.append(img, audio, renderCaption(track.path, track.href, "Open MP3"));
+          resultsContainer.append(card);
+          return;
+        }
+
+        resultsHeading.textContent =
+          useCase === "ai-bgremove" ? "Transparent cutout" : "Stored result";
+
+        for (const asset of assets) {
+          const card = document.createElement("figure");
+          card.className = "result-card";
+          if (useCase === "video") {
+            const video = document.createElement("video");
+            video.controls = true;
+            video.playsInline = true;
+            video.preload = "metadata";
+            video.src = asset.href;
+            video.className = "media-video";
+            card.append(video, renderCaption(asset.path, asset.href, "Open MP4"));
+          } else if (useCase === "ai-bgremove") {
+            const wrap = document.createElement("div");
+            wrap.className = "checkerboard";
+            const img = document.createElement("img");
+            img.src = asset.href;
+            img.alt = asset.path;
+            img.className = "media-image";
+            wrap.append(img);
+            card.append(wrap, renderCaption(asset.path, asset.href, "Open PNG"));
+          } else {
+            const img = document.createElement("img");
+            img.src = asset.href;
+            img.alt = asset.path;
+            img.className = "media-image";
+            card.append(img, renderCaption(asset.path, asset.href, "Open original"));
+          }
+          resultsContainer.append(card);
+        }
+      }
+
+      const config = await fetch("/api/transloadit/config").then((r) => r.json());
+      titleEl.textContent = config.title;
+      subtitleEl.textContent = config.summary;
+      badgeEl.textContent = "Python • FastAPI + Uppy";
+
+      const uppy = new Uppy({
+        autoProceed: true,
+        restrictions: {
+          maxNumberOfFiles: 1,
+          allowedFileTypes: config.acceptedFileTypes,
+        },
+      })
+        .use(Dashboard, {
+          inline: true,
+          target: "#uppy-dashboard",
+          width: "100%",
+          height: 300,
+          note: config.note,
+          proudlyDisplayPoweredByUppy: false,
+        })
+        .use(Transloadit, {
+          waitForEncoding: true,
+          async assemblyOptions() {
+            const res = await fetch("/api/transloadit/assembly-options", { method: "POST" });
+            if (!res.ok) {
+              throw new Error(`Failed to fetch assembly options (${res.status})`);
+            }
+            return res.json();
+          },
+        });
+
+      uppy.on("upload", () => {
+        requestSeq += 1;
+        setError(null);
+        setStatus("Uploading directly to Transloadit…");
+      });
+
+      uppy.on("cancel-all", () => {
+        requestSeq += 1;
+        setError(null);
+        setStatus(null);
+      });
+
+      uppy.on("transloadit:complete", async (assembly) => {
+        const currentSeq = ++requestSeq;
+        if (assembly.ok !== "ASSEMBLY_COMPLETED" || !assembly.assembly_id) {
+          setError(assembly.message || "Assembly did not complete.");
+          setStatus(null);
+          return;
+        }
+        setStatus("Verifying stored receipt on FastAPI server…");
+        try {
+          const res = await fetch("/api/transloadit/receipts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ assemblyId: assembly.assembly_id }),
+          });
+          if (!res.ok) {
+            throw new Error(`Failed to verify receipt (${res.status})`);
+          }
+          const data = await res.json();
+          if (currentSeq !== requestSeq) return;
+          if (!Array.isArray(data.assets) || data.assets.length === 0) {
+            throw new Error("Assembly produced no stored outputs.");
+          }
+          renderAssets(config.useCase, data.assets);
+          setStatus(`Saved privately to ${config.storageTitle}.`, true);
+        } catch (err) {
+          if (currentSeq !== requestSeq) return;
+          setError(err instanceof Error ? err.message : "Failed to verify receipt.");
+          setStatus(null);
+        }
+      });
+
+      uppy.on("upload-error", (_file, err) => {
+        setError(err.message);
+        setStatus(null);
+      });
+
+      uppy.on("error", (err) => {
+        setError(err.message);
+        setStatus(null);
+      });
+    </script>
+  </body>
+</html>

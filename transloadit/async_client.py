@@ -45,6 +45,21 @@ class AsyncTransloadit:
         """
         return async_assembly.AsyncAssembly(self, options=params)
 
+    def calc_signature(self, params: dict) -> dict[str, str]:
+        """
+        Calculate signed ``{"params": ..., "signature": ...}`` Assembly options for
+        browser-direct uploads (for example with Uppy ``@uppy/transloadit``).
+
+        :Args:
+            - params (dict): Assembly options dictionary (e.g. ``{"steps": {...}}``).
+
+        :Returns:
+            dict[str, str]: Dictionary with JSON-encoded ``params`` and ``sha384:...`` ``signature``.
+        """
+        if not isinstance(params, dict):
+            raise ValueError("params must be a dictionary.")
+        return self.request._to_payload(params)
+
     def _quote_path_segment(self, value: str) -> str:
         value = str(value)
         if value in (".", ".."):
