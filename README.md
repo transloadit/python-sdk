@@ -26,8 +26,9 @@ CI, and deployment interpreters to Python 3.12 or newer before installing 2.0.
 If you must keep an older interpreter, pin `pytransloadit<2` to stay on 1.x
 (the latest 1.x release is 1.0.4).
 
-2.0 requires `requests>=2.33,<3` and `urllib3>=2.7,<3`. Update any older
-application pins or constraints and regenerate your lockfile before upgrading:
+The current 2.x source tree requires `requests>=2.33,<3`,
+`urllib3>=2.8.0,<3` and `aiohttp>=3.14.4,<4`. Update older application
+pins or constraints and regenerate your lockfile before upgrading.
 
 ```bash
 python -m pip install --upgrade 'pytransloadit>=2,<3'
