@@ -1,0 +1,181 @@
+{
+  "defaultUseCase": "image",
+  "defaultStorageTarget": "transloadit-storage",
+  "defaultPathPrefix": "uploads/",
+  "useCases": [
+    {
+      "id": "image",
+      "title": "Image Resize (WebP)",
+      "summary": "Resize uploaded images to 640px-wide WebP.",
+      "acceptedFileTypes": [
+        "image/*"
+      ],
+      "outputSteps": [
+        "resized"
+      ],
+      "outputExtension": "webp",
+      "processingSteps": {
+        "resized": {
+          "robot": "/image/resize",
+          "use": ":original",
+          "width": 640,
+          "format": "webp",
+          "result": true
+        }
+      }
+    },
+    {
+      "id": "video",
+      "title": "Video Encode (720p MP4)",
+      "summary": "Transcode uploaded video to web-playable 720p MP4.",
+      "acceptedFileTypes": [
+        "video/*"
+      ],
+      "outputSteps": [
+        "encoded"
+      ],
+      "outputExtension": "mp4",
+      "processingSteps": {
+        "encoded": {
+          "robot": "/video/encode",
+          "use": ":original",
+          "preset": "web/mp4/720p",
+          "result": true
+        }
+      }
+    },
+    {
+      "id": "document",
+      "title": "PDF Page Previews",
+      "summary": "Extract up to 6 PNG page thumbnails from an uploaded PDF.",
+      "acceptedFileTypes": [
+        "application/pdf",
+        ".pdf"
+      ],
+      "outputSteps": [
+        "thumbs"
+      ],
+      "outputExtension": "png",
+      "processingSteps": {
+        "thumbs": {
+          "robot": "/document/thumbs",
+          "use": ":original",
+          "format": "png",
+          "width": 640,
+          "resize_strategy": "fit",
+          "trim_whitespace": false,
+          "page_range": "1-6",
+          "result": true
+        }
+      }
+    },
+    {
+      "id": "audio",
+      "title": "Audio MP3 + Waveform",
+      "summary": "Encode audio to MP3 and generate an 800x180 PNG waveform in one Assembly.",
+      "acceptedFileTypes": [
+        "audio/*",
+        ".wav",
+        ".mp3",
+        ".m4a",
+        ".ogg"
+      ],
+      "outputSteps": [
+        "encoded",
+        "waveform"
+      ],
+      "outputExtension": "${file.ext}",
+      "processingSteps": {
+        "encoded": {
+          "robot": "/audio/encode",
+          "use": ":original",
+          "preset": "mp3",
+          "result": true
+        },
+        "waveform": {
+          "robot": "/audio/waveform",
+          "use": "encoded",
+          "format": "image",
+          "width": 800,
+          "height": 180,
+          "background_color": "f8fafcff",
+          "outer_color": "2563ebff",
+          "center_color": "0f172aff",
+          "result": true
+        }
+      }
+    },
+    {
+      "id": "ai-bgremove",
+      "title": "AI Background Removal",
+      "summary": "Remove image backgrounds with AI into a transparent PNG cutout.",
+      "acceptedFileTypes": [
+        "image/*"
+      ],
+      "outputSteps": [
+        "cutout"
+      ],
+      "outputExtension": "png",
+      "processingSteps": {
+        "cutout": {
+          "robot": "/image/bgremove",
+          "use": ":original",
+          "format": "png",
+          "result": true
+        }
+      }
+    }
+  ],
+  "storageTargets": [
+    {
+      "id": "transloadit-storage",
+      "title": "Transloadit Storage (Zero-Config)",
+      "summary": "Built-in private storage and signed Smart CDN delivery with no bucket setup.",
+      "robot": "/transloadit/store",
+      "zeroConfig": true,
+      "requiresCredentials": false,
+      "defaultCredentialsPlaceholder": null,
+      "credentialsNote": "No external bucket, IAM role, or Template Credentials required.",
+      "storeStepDefaults": {
+        "conflict_strategy": "rename"
+      }
+    },
+    {
+      "id": "aws-s3",
+      "title": "Amazon S3",
+      "summary": "Export processed outputs into your own private Amazon S3 bucket.",
+      "robot": "/s3/store",
+      "zeroConfig": false,
+      "requiresCredentials": true,
+      "defaultCredentialsPlaceholder": "YOUR_AWS_CREDENTIALS",
+      "credentialsNote": "Create AWS S3 Template Credentials in Transloadit (scoped to uploads/). Uses acl: \"bucket-default\" so S3 Block Public Access and Bucket owner enforced Object Ownership work out of the box.",
+      "storeStepDefaults": {
+        "acl": "bucket-default"
+      }
+    },
+    {
+      "id": "cloudflare-r2",
+      "title": "Cloudflare R2",
+      "summary": "Export processed outputs into your own Cloudflare R2 bucket.",
+      "robot": "/cloudflare/store",
+      "zeroConfig": false,
+      "requiresCredentials": true,
+      "defaultCredentialsPlaceholder": "YOUR_CLOUDFLARE_CREDENTIALS",
+      "credentialsNote": "Create Cloudflare R2 Template Credentials in Transloadit with PutObject, HeadObject, and multipart upload permissions on the target bucket.",
+      "storeStepDefaults": {}
+    },
+    {
+      "id": "google-cloud-storage",
+      "title": "Google Cloud Storage",
+      "summary": "Export processed outputs into your own Google Cloud Storage bucket.",
+      "robot": "/google/store",
+      "zeroConfig": false,
+      "requiresCredentials": true,
+      "defaultCredentialsPlaceholder": "YOUR_GOOGLE_CREDENTIALS",
+      "credentialsNote": "Create Google Cloud Storage Template Credentials in Transloadit with storage.objects.create on the target bucket. Uses acl: null for Uniform Bucket-Level Access compatibility.",
+      "storeStepDefaults": {
+        "acl": null
+      }
+    }
+  ]
+}
