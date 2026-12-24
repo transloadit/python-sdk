@@ -71,7 +71,7 @@ class Transloadit:
         if not (assembly_id or assembly_url):
             raise ValueError("Either 'assembly_id' or 'assembly_url' cannot be None.")
 
-        url = assembly_url if assembly_url else f"/assemblies/{assembly_id}"
+        url = assembly_url if assembly_url else f"/assemblies/{request.escape_id(assembly_id)}"
         return self.request.get(url)
 
     def list_assemblies(self, params: dict = None):
@@ -101,7 +101,7 @@ class Transloadit:
         if not (assembly_id or assembly_url):
             raise ValueError("Either 'assembly_id' or 'assembly_url' cannot be None.")
 
-        url = assembly_url if assembly_url else f"/assemblies/{assembly_id}"
+        url = assembly_url if assembly_url else f"/assemblies/{request.escape_id(assembly_id)}"
         return self.request.delete(url)
 
     def get_template(self, template_id: str):
@@ -113,7 +113,7 @@ class Transloadit:
 
         Return an instance of <transloadit.response.Response>
         """
-        return self.request.get(f"/templates/{template_id}")
+        return self.request.get(f"/templates/{request.escape_template_id(template_id)}")
 
     def list_templates(self, params: Optional[dict] = None):
         """
@@ -148,7 +148,7 @@ class Transloadit:
 
         Return an instance of <transloadit.response.Response>
         """
-        return self.request.put(f"/templates/{template_id}", data=data)
+        return self.request.put(f"/templates/{request.escape_template_id(template_id)}", data=data)
 
     def delete_template(self, template_id: str):
         """
@@ -159,7 +159,7 @@ class Transloadit:
 
         Return an instance of <transloadit.response.Response>
         """
-        return self.request.delete(f"/templates/{template_id}")
+        return self.request.delete(f"/templates/{request.escape_template_id(template_id)}")
 
     def get_bill(self, month: int, year: int):
         """

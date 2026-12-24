@@ -2,7 +2,9 @@ import hashlib
 import hmac
 import json
 import copy
+import re
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 import requests
 
@@ -10,6 +12,26 @@ from .response import as_response
 from . import __version__
 
 TIMEOUT = 60
+
+
+def escape_id(id_):
+    """
+    Return the ID as exactly one segment of a request path.
+    """
+    id_ = "" if id_ is None else str(id_)
+    if re.fullmatch(r"(\.|%2e){0,2}", id_, re.IGNORECASE):
+        raise ValueError(f"Invalid ID: {id_!r}")
+    return quote(id_, safe="-._~!$&'()*+,;=:@")
+
+
+def escape_template_id(template_id):
+    """
+    Like escape_id, but keep the slash of "builtin/" Template IDs.
+    """
+    prefix = "builtin/"
+    if str(template_id).startswith(prefix):
+        return prefix + escape_id(str(template_id)[len(prefix):])
+    return escape_id(template_id)
 
 
 class Request:
