@@ -1,3 +1,7 @@
+### 1.0.5 / 2026-12-28 ###
+* IDs are now escaped in request addresses. Empty IDs, `.` and `..` raise a `ValueError`. Pass IDs unescaped.
+* Assembly URLs are only accepted at the Transloadit API or at the configured `service`. Others raise a `ValueError` before a request is sent.
+
 ### 1.0.4 / 2026-05-20 ###
 * Refreshed locked runtime and development dependencies, including `aiohttp` 3.13.5, `idna` 3.15, `pygments` 2.20.0, Python-version-specific `requests` updates, and `tuspy` 1.1.0.
 * Updated development tooling to Python 3.9-compatible majors: `pytest` 8.4, `pytest-cov` 7.1, `Sphinx` 7.4, and `sphinx-autobuild` 2024.10.
