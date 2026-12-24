@@ -1,0 +1,55 @@
+missing api2.add-dam-portal-files
+missing api2.assembly-stats
+missing api2.bulk-delete-dam-assets
+missing api2.bulk-move-dam-assets
+missing api2.create-auth-key
+missing api2.create-dam-portal
+missing api2.create-dam-portal-link
+missing api2.create-template-credential
+missing api2.delete-auth-key
+missing api2.delete-dam-asset
+missing api2.delete-dam-portal
+missing api2.delete-template-credential
+missing api2.get-dam-asset
+missing api2.get-dam-portal
+missing api2.get-template-credential
+missing api2.issue-bearer-token
+missing api2.list-assembly-notifications
+missing api2.list-audit-log
+missing api2.list-auth-key-scopes
+missing api2.list-auth-keys
+missing api2.list-dam-assets
+missing api2.list-dam-folders
+missing api2.list-dam-portal-links
+missing api2.list-dam-portals
+missing api2.list-priority-job-slots
+missing api2.list-template-credential-types
+missing api2.list-template-credentials
+missing api2.list-template-cron-runs
+missing api2.move-dam-asset
+missing api2.move-dam-entry
+missing api2.priority-job-slot-stats
+missing api2.replace-assembly
+missing api2.replay-assembly
+missing api2.replay-assembly-notification
+missing api2.revoke-dam-portal-link
+missing api2.show-auth-key-secret
+missing api2.update-auth-key
+missing api2.update-dam-portal
+missing api2.update-template-credential
+resumable tusd.create-upload: Assembly.create, AsyncAssembly.create
+resumable tusd.delete-upload: not observed
+resumable tusd.download-upload: not observed
+resumable tusd.get-upload-offset: not observed
+resumable tusd.options: not observed
+resumable tusd.patch-upload: Assembly.create, AsyncAssembly.create
+supported api2.cancel-assembly: AsyncTransloadit.cancel_assembly, Transloadit.cancel_assembly
+supported api2.create-assembly: Assembly.create, AsyncAssembly.create
+supported api2.create-template: AsyncTemplate.create, Template.create
+supported api2.delete-template: AsyncTransloadit.delete_template, Transloadit.delete_template
+supported api2.get-assembly: Assembly.create, AsyncAssembly.create, AsyncTransloadit.get_assembly, Transloadit.get_assembly
+supported api2.get-bill: AsyncTransloadit.get_bill, Transloadit.get_bill
+supported api2.get-template: AsyncTransloadit.get_template, Transloadit.get_template
+supported api2.list-assemblies: AsyncTransloadit.list_assemblies, Transloadit.list_assemblies
+supported api2.list-templates: AsyncTransloadit.list_templates, Transloadit.list_templates
+supported api2.update-template: AsyncTransloadit.update_template, Transloadit.update_template

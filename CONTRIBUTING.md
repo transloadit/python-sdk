@@ -13,6 +13,10 @@ We're moving toward generating our SDKs from a shared API contract. A patch made
 
 We reserve pull requests for maintainers and approved automation. We close external pull requests without merging, including small fixes and documentation changes. If you've already sent one, we'll carry any actionable, non-sensitive feedback into an Issue and link it before closing. There's no need to file it again.
 
+## API coverage
+
+`poetry run python scripts/api_coverage.py` compares the requests the SDK sends to a loopback server with the public OpenAPI document (set `TRANSLOADIT_OPENAPI` to use a local copy). It fails when a public method has no sample call, or when the result differs from `scripts/api_coverage_baseline.txt`. After an intended change, run it again with `--update` and commit the baseline.
+
 ## Releasing
 
 **Prerequisites**
