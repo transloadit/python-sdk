@@ -4,7 +4,7 @@ import json
 import copy
 import re
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote
+from urllib.parse import quote, urljoin, urlsplit
 
 import requests
 
@@ -34,6 +34,40 @@ def escape_template_id(template_id):
     return escape_id(template_id)
 
 
+def check_assembly_url(url, service):
+    """
+    Return the URL to request for an Assembly URL of the Transloadit API or of the service.
+    """
+    url = str(url)
+    api = re.fullmatch(
+        r"https?://api2(?:[-.]([a-z0-9-]+))?\.transloadit\.com/assemblies/([a-z0-9]{32})", url
+    )
+    if api:
+        name, assembly_id = api.groups()
+        # The certificate covers api2-<name>, but not api2.<name>.
+        host = f"api2-{name}" if name else "api2"
+        return f"https://{host}.transloadit.com/assemblies/{assembly_id}"
+
+    parts = urlsplit(service)
+    for base in (service.rstrip("/"), f"{parts.scheme}://{parts.netloc}"):
+        own = re.fullmatch(re.escape(base) + r"/assemblies/([a-z0-9]{32})", url)
+        if own:
+            return f"{base}/assemblies/{own.group(1)}"
+
+    raise ValueError(f"Not an Assembly URL of the Transloadit API or the service: {url!r}")
+
+
+def refuse_other_origin(response, **kwargs):
+    """
+    Response hook that refuses a redirect to another scheme, host or port.
+    """
+    if response.is_redirect:
+        parts = urlsplit(response.url)
+        target = urljoin(response.url, response.headers["location"])
+        if not target.startswith(f"{parts.scheme}://{parts.netloc}/"):
+            raise ValueError("Refused a redirect to another scheme, host or port.")
+
+
 class Request:
     """
     Transloadit tailored HTTP Request object.
@@ -52,7 +86,7 @@ class Request:
         self.transloadit = transloadit
 
     @as_response
-    def get(self, path, params=None):
+    def get(self, path, params=None, _hooks=None):
         """
         Makes a HTTP GET request.
 
@@ -67,6 +101,7 @@ class Request:
             params=self._to_payload(params),
             headers=self.HEADERS,
             timeout=TIMEOUT,
+            hooks=_hooks,
         )
 
     @as_response
@@ -115,7 +150,7 @@ class Request:
         )
 
     @as_response
-    def delete(self, path, data=None):
+    def delete(self, path, data=None, _hooks=None):
         """
         Makes a HTTP DELETE request.
 
@@ -131,6 +166,7 @@ class Request:
             data=data,
             headers=self.HEADERS,
             timeout=TIMEOUT,
+            hooks=_hooks,
         )
 
     def _to_payload(self, data):

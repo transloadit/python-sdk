@@ -23,7 +23,7 @@ class RawServer:
                 body = self.rfile.read(length).decode("latin-1")
                 outer.requests.append((method, target, body, dict(self.headers)))
                 status, headers, data = outer.respond(method, target)
-                payload = json.dumps(data).encode("utf-8")
+                payload = b"" if status == 204 else json.dumps(data).encode("utf-8")
                 self.send_response(status)
                 for name, value in headers.items():
                     self.send_header(name, value)

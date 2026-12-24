@@ -71,8 +71,12 @@ class Transloadit:
         if not (assembly_id or assembly_url):
             raise ValueError("Either 'assembly_id' or 'assembly_url' cannot be None.")
 
-        url = assembly_url if assembly_url else f"/assemblies/{request.escape_id(assembly_id)}"
-        return self.request.get(url)
+        if assembly_url:
+            return self.request.get(
+                request.check_assembly_url(assembly_url, self.service),
+                _hooks={"response": request.refuse_other_origin},
+            )
+        return self.request.get(f"/assemblies/{request.escape_id(assembly_id)}")
 
     def list_assemblies(self, params: dict = None):
         """
@@ -101,8 +105,12 @@ class Transloadit:
         if not (assembly_id or assembly_url):
             raise ValueError("Either 'assembly_id' or 'assembly_url' cannot be None.")
 
-        url = assembly_url if assembly_url else f"/assemblies/{request.escape_id(assembly_id)}"
-        return self.request.delete(url)
+        if assembly_url:
+            return self.request.delete(
+                request.check_assembly_url(assembly_url, self.service),
+                _hooks={"response": request.refuse_other_origin},
+            )
+        return self.request.delete(f"/assemblies/{request.escape_id(assembly_id)}")
 
     def get_template(self, template_id: str):
         """

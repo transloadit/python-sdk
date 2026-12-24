@@ -3,7 +3,7 @@ from time import sleep
 
 from tusclient import client as tus
 
-from . import optionbuilder
+from . import optionbuilder, request
 
 
 class Assembly(optionbuilder.OptionBuilder):
@@ -65,6 +65,8 @@ class Assembly(optionbuilder.OptionBuilder):
         self.files.pop(field_name)
 
     def _do_tus_upload(self, assembly_url, tus_url, retries):
+        if self.files:
+            assembly_url = request.check_assembly_url(assembly_url, self.transloadit.service)
         tus_client = tus.TusClient(tus_url)
         metadata = {"assembly_url": assembly_url}
         for key in self.files:
