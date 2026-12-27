@@ -41,3 +41,22 @@ class OptionBuilderTest(unittest.TestCase):
                 "template_id": "foo",
             },
         )
+
+    def test_keeps_steps_from_options(self):
+        params = {"steps": {"resize": {"robot": "/image/resize", "width": 70}}}
+        option_builder = OptionBuilder(params)
+
+        self.assertEqual(option_builder.get_options(), params)
+
+        option_builder.add_step("encode", "/video/encode", {"preset": "ipad-high"})
+        self.assertEqual(
+            option_builder.get_options()["steps"],
+            {
+                "resize": {"robot": "/image/resize", "width": 70},
+                "encode": {"robot": "/video/encode", "preset": "ipad-high"},
+            },
+        )
+        self.assertEqual(list(params["steps"]), ["resize"])
+
+        option_builder.remove_step("resize")
+        self.assertEqual(list(option_builder.get_options()["steps"]), ["encode"])

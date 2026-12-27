@@ -21,7 +21,7 @@ class OptionBuilder:
     def __init__(self, options=None):
         super().__init__()
         self.options = options or {}
-        self.steps = {}
+        self.steps = dict(self.options.get("steps") or {})
 
     def add_step(self, name, robot, options):
         """
