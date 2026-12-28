@@ -566,7 +566,7 @@ class AsyncClientTest(IsolatedAsyncioTestCase):
         calls = []
 
         class _TusClient:
-            def __init__(self, tus_url):
+            def __init__(self, tus_url, headers=None):
                 calls.append(("client", tus_url))
 
             def uploader(self, **kwargs):
@@ -823,7 +823,7 @@ class AsyncClientTest(IsolatedAsyncioTestCase):
             )
 
             class _TusClient:
-                def __init__(self, tus_url):
+                def __init__(self, tus_url, headers=None):
                     raise AssertionError("TUS upload should not start for zero-file resumable assemblies")
 
             with mock.patch.object(client.request, "post", new=mock.AsyncMock(return_value=initial)) as post_mock:
@@ -851,7 +851,7 @@ class AsyncClientTest(IsolatedAsyncioTestCase):
         calls = []
 
         class _TusClient:
-            def __init__(self, tus_url):
+            def __init__(self, tus_url, headers=None):
                 calls.append(("client", tus_url))
 
             def uploader(self, **kwargs):
@@ -916,7 +916,7 @@ class AsyncClientTest(IsolatedAsyncioTestCase):
                 calls.append(("upload", dict(self.metadata)))
 
         class _TusClient:
-            def __init__(self, tus_url):
+            def __init__(self, tus_url, headers=None):
                 calls.append(("client", tus_url))
 
             def uploader(self, **kwargs):
@@ -997,7 +997,7 @@ class AsyncClientTest(IsolatedAsyncioTestCase):
         calls = []
 
         class _TusClient:
-            def __init__(self, tus_url):
+            def __init__(self, tus_url, headers=None):
                 calls.append(("client", tus_url))
 
             def uploader(self, **kwargs):
@@ -1030,7 +1030,7 @@ class AsyncClientTest(IsolatedAsyncioTestCase):
         calls = []
 
         class _TusClient:
-            def __init__(self, tus_url):
+            def __init__(self, tus_url, headers=None):
                 calls.append(("client", tus_url))
 
             def uploader(self, **kwargs):
@@ -1060,7 +1060,7 @@ class AsyncClientTest(IsolatedAsyncioTestCase):
         calls = []
 
         class _TusClient:
-            def __init__(self, tus_url):
+            def __init__(self, tus_url, headers=None):
                 calls.append(("client", tus_url))
 
             def uploader(self, **kwargs):
@@ -1088,7 +1088,7 @@ class AsyncClientTest(IsolatedAsyncioTestCase):
         calls = []
 
         class _TusClient:
-            def __init__(self, tus_url):
+            def __init__(self, tus_url, headers=None):
                 calls.append(("client", tus_url))
 
             def uploader(self, **kwargs):
@@ -1151,7 +1151,7 @@ class AsyncClientTest(IsolatedAsyncioTestCase):
                 calls.append(("upload", dict(self.metadata)))
 
         class _TusClient:
-            def __init__(self, tus_url):
+            def __init__(self, tus_url, headers=None):
                 calls.append(("client", tus_url))
 
             def uploader(self, **kwargs):
@@ -1637,7 +1637,7 @@ class AsyncClientTest(IsolatedAsyncioTestCase):
                 calls.append(("upload", dict(self.metadata)))
 
         class _TusClient:
-            def __init__(self, tus_url):
+            def __init__(self, tus_url, headers=None):
                 calls.append(("client", tus_url))
                 self.tus_url = tus_url
 

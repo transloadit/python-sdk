@@ -5,7 +5,7 @@ from tusclient import client as tus
 
 from . import optionbuilder
 from .response import AssemblyPollingError
-from .upload import get_upload_filename
+from .upload import get_upload_filename, get_upload_headers
 
 
 class Assembly(optionbuilder.OptionBuilder):
@@ -88,7 +88,7 @@ class Assembly(optionbuilder.OptionBuilder):
 
     def _do_tus_upload(self, assembly_url, tus_url, retries):
         # Preserve custom/Gateway upload hosts returned by the configured service.
-        tus_client = tus.TusClient(tus_url)
+        tus_client = tus.TusClient(tus_url, headers=get_upload_headers(self.transloadit.request.HEADERS))
         for key, file_stream in self.files.items():
             metadata = {
                 "assembly_url": assembly_url,

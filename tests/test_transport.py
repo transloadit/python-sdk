@@ -1,5 +1,6 @@
 """Behavioral coverage for handwritten Assembly requests and multipart uploads."""
 import asyncio
+import inspect
 import io
 from contextlib import asynccontextmanager
 from urllib.parse import parse_qs
@@ -10,6 +11,8 @@ from aiohttp import web
 import pytest
 from requests.structures import CaseInsensitiveDict
 
+from transloadit import __version__
+from transloadit.upload import get_upload_headers
 from transloadit.client import Transloadit
 from transloadit.async_client import AsyncTransloadit
 
@@ -41,6 +44,10 @@ class WireServer:
             return web.json_response({"ok": "ASSEMBLY_COMPLETED", "assembly_id": ASSEMBLY_ID})
         if request.method == "POST" and request.path == "/assemblies" and hasattr(self, "assembly_response"):
             return web.json_response(self.assembly_response)
+        if request.method == "POST" and request.path == "/uploads":
+            return web.Response(status=201, headers={"Location": "/uploads/1"})
+        if request.method == "PATCH" and request.path == "/uploads/1":
+            return web.Response(status=204, headers={"Upload-Offset": str(len(data))})
         if request.path == "/templates/empty":
             return web.Response(status=204)
         if request.path == "/templates/whitespace":
@@ -148,6 +155,33 @@ def test_text_mode_multipart_preserves_content_and_file_ownership(mode, tmp_path
                     await assembly.create(resumable=False)
                 assert not upload.closed
             assert server.requests[-1]["fields"]["text"] == "caf\u00e9\n".encode()
+    asyncio.run(scenario())
+
+
+def test_get_upload_headers():
+    default = {"Transloadit-Client": "python-sdk:" + __version__}
+    assert get_upload_headers({"X-Custom": "for the API"}) == default
+    assert get_upload_headers({"transloadit-client": "my-app:1", "X-Custom": "a"}) == {
+        "Transloadit-Client": "my-app:1"}
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_resumable_uploads_send_client_header(mode):
+    async def scenario():
+        async with wire_client(mode) as (client, server):
+            server.assembly_response = {"ok": "ASSEMBLY_UPLOADING", "assembly_id": ASSEMBLY_ID,
+                                        "assembly_ssl_url": server.url + "/assemblies/" + ASSEMBLY_ID,
+                                        "tus_url": server.url + "/uploads"}
+            client.request.HEADERS = {**client.request.HEADERS, "X-Custom": "for the API"}
+            assembly = client.new_assembly()
+            assembly.add_file(io.BytesIO(b"content"), "file")
+            await call(assembly, "create", retries=0)
+            assert ["X-Custom" in request["headers"] for request in server.requests] == [True, False, False]
+            assert [(request["method"], request["path"]) for request in server.requests] == [
+                ("POST", "/assemblies"), ("POST", "/uploads"), ("PATCH", "/uploads/1")]
+            assert server.requests[-1]["body"] == b"content"
+            for request in server.requests:
+                assert request["headers"].get("Transloadit-Client") == "python-sdk:" + __version__
     asyncio.run(scenario())
 
 
@@ -306,7 +340,7 @@ async def wire_client(mode):
 
 async def call(client, method, *args, **kwargs):
     operation = getattr(client, method)
-    if isinstance(client, AsyncTransloadit):
+    if inspect.iscoroutinefunction(operation):
         return await operation(*args, **kwargs)
     return await asyncio.to_thread(operation, *args, **kwargs)
 
