@@ -3,6 +3,8 @@ import contextvars
 from functools import partial
 import os
 
+from . import __version__
+
 
 async def run_upload_worker(function, *args):
     """Run and drain a worker, including during global event-loop shutdown."""
@@ -35,3 +37,13 @@ def get_upload_filename(file_stream, fallback):
         if filename:
             return filename
     return fallback
+
+
+def get_upload_headers(api_headers):
+    """
+    Return the client header for the upload server. Other headers are meant for the API only.
+    """
+    for name, value in api_headers.items():
+        if name.lower() == "transloadit-client":
+            return {"Transloadit-Client": value}
+    return {"Transloadit-Client": "python-sdk:" + __version__}

@@ -124,7 +124,9 @@ class AssemblyTest(unittest.TestCase):
 
         self.assertEqual(assembly.data["ok"], "ASSEMBLY_UPLOADING")
         self.assertEqual(post_mock.call_count, 2)
-        tus_client.assert_called_once_with("https://api2.example/uploads")
+        tus_client.assert_called_once_with(
+            "https://api2.example/uploads", headers=self.transloadit.request.HEADERS
+        )
         self.assertEqual(
             tus_client.return_value.uploader.call_args.kwargs["metadata"]["assembly_url"],
             "https://api2.example/assemblies/abc",
