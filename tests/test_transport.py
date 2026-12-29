@@ -399,7 +399,7 @@ def test_each_signed_request_has_its_own_nonce(mode, method, args):
         async with wire_client(mode) as (client, server):
             await call(client, method, *args)
             await call(client, method, *args)
-            nonces = [signed_params(request)["auth"].get("nonce") for request in server.requests]
+            nonces = [signed_params(request).get("nonce") for request in server.requests]
             assert len(nonces) == 2
             assert all(nonces)
             assert nonces[0] != nonces[1]
@@ -414,7 +414,7 @@ def test_each_assembly_retry_has_its_own_nonce(mode, resumable):
             server.assembly_response = {"error": "RATE_LIMIT_REACHED", "info": {"retryIn": 0}}
             assembly = client.new_assembly({"steps": {}})
             await call(assembly, "create", resumable=resumable, retries=2)
-            nonces = [signed_params(request)["auth"].get("nonce") for request in server.requests]
+            nonces = [signed_params(request).get("nonce") for request in server.requests]
             assert len(nonces) == 3
             assert all(nonces)
             assert len(set(nonces)) == 3

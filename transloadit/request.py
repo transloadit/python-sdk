@@ -138,9 +138,9 @@ class Request:
             "expires": expiry.strftime("%Y/%m/%d %H:%M:%S+00:00"),
         })
         # Identical signed params are refused, so every request needs its own nonce.
-        # Some endpoints take it at the top level; leave a nonce set there alone.
+        # Leave a nonce set by the caller alone, also in the older place inside "auth".
         if auth.get("nonce") is None and data.get("nonce") is None:
-            auth["nonce"] = str(uuid.uuid4())
+            data["nonce"] = str(uuid.uuid4())
         data["auth"] = auth
         json_data = json.dumps(data)
         return {"params": json_data, "signature": self._sign_data(json_data)}
