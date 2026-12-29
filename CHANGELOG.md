@@ -1,6 +1,7 @@
 ### Unreleased ###
 * Steps passed as options, such as `new_assembly({"steps": {...}})`, are now sent. Before, only Steps added with `add_step()` were.
 * Resumable uploads now send the `Transloadit-Client` header, like other requests.
+* Two different requests with the same parameters within one second no longer fail.
 
 ### 2.0.0 / 2026-10-11 ###
 * Added `AsyncTransloadit` with asyncio support for the existing synchronous client's Assembly, Template and billing methods, plus Smart CDN URL signing. Polling uses `asyncio.sleep`; resumable uploads run tuspy in worker threads.

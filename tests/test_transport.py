@@ -1,7 +1,10 @@
 """Behavioral coverage for handwritten Assembly requests and multipart uploads."""
 import asyncio
+import hashlib
+import hmac
 import inspect
 import io
+import json
 from contextlib import asynccontextmanager
 from urllib.parse import parse_qs
 from unittest import mock
@@ -375,4 +378,57 @@ def test_unsigned_get_preserves_requests_parameter_encoding(mode, params, expect
             assert response.status_code == 200
             assert server.requests[-1]["query_items"] == expected
             assert "signature" not in server.requests[-1]["query"]
+    asyncio.run(scenario())
+
+
+def signed_params(request):
+    fields = request["query"] if request["method"] == "GET" else request["fields"]
+    digest = hmac.new(b"secret", fields["params"].encode(), hashlib.sha384).hexdigest()
+    assert fields["signature"] == "sha384:" + digest
+    return json.loads(fields["params"])
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize("method,args", [
+    ("list_templates", ({"page": 1},)),
+    ("update_template", ("abc", {"name": "foo"})),
+    ("delete_template", ("abc",)),
+])
+def test_each_signed_request_has_its_own_nonce(mode, method, args):
+    async def scenario():
+        async with wire_client(mode) as (client, server):
+            await call(client, method, *args)
+            await call(client, method, *args)
+            nonces = [signed_params(request)["auth"].get("nonce") for request in server.requests]
+            assert len(nonces) == 2
+            assert all(nonces)
+            assert nonces[0] != nonces[1]
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize("resumable", [True, False])
+def test_each_assembly_retry_has_its_own_nonce(mode, resumable):
+    async def scenario():
+        async with wire_client(mode) as (client, server):
+            server.assembly_response = {"error": "RATE_LIMIT_REACHED", "info": {"retryIn": 0}}
+            assembly = client.new_assembly({"steps": {}})
+            await call(assembly, "create", resumable=resumable, retries=2)
+            nonces = [signed_params(request)["auth"].get("nonce") for request in server.requests]
+            assert len(nonces) == 3
+            assert all(nonces)
+            assert len(set(nonces)) == 3
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize("params", [{"auth": {"nonce": "my-nonce"}}, {"nonce": "my-nonce"}])
+def test_signed_request_keeps_the_nonce_of_the_caller(mode, params):
+    async def scenario():
+        async with wire_client(mode) as (client, server):
+            await call(client, "list_templates", params)
+            sent = signed_params(server.requests[-1])
+            assert set(sent["auth"]) - {"nonce"} == {"key", "expires"}
+            assert sent["auth"].get("nonce") == params.get("auth", {}).get("nonce")
+            assert sent.get("nonce") == params.get("nonce")
     asyncio.run(scenario())

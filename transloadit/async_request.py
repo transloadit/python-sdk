@@ -7,6 +7,7 @@ import json
 import mimetypes
 import os
 import threading
+import uuid
 from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from types import MappingProxyType
@@ -300,6 +301,10 @@ class AsyncRequest:
             "key": self.transloadit.auth_key,
             "expires": expiry.strftime("%Y/%m/%d %H:%M:%S+00:00"),
         })
+        # Identical signed params are refused, so every request needs its own nonce.
+        # Some endpoints take it at the top level; leave a nonce set there alone.
+        if auth.get("nonce") is None and data.get("nonce") is None:
+            auth["nonce"] = str(uuid.uuid4())
         data["auth"] = auth
         json_data = json.dumps(data)
         return {"params": json_data, "signature": self._sign_data(json_data)}
