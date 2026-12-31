@@ -1,3 +1,6 @@
+### 2.1.1 / 2026-12-31 ###
+* The SDK now needs a version of `tuspy` below 1.2. With `tuspy` 1.2.0, resumable uploads of version 2.1.0 took 30 seconds longer for each part of 5 MB, or failed if no retries were allowed.
+
 ### 2.1.0 / 2026-12-31 ###
 * Steps passed as options, such as `new_assembly({"steps": {...}})`, are now sent. Before, only Steps added with `add_step()` were.
 * Resumable uploads now send the `Transloadit-Client` header, like other requests.
