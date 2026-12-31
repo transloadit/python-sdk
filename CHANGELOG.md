@@ -3,6 +3,7 @@
 * Resumable uploads now send the `Transloadit-Client` header, like other requests.
 * Two different requests with the same parameters within one second no longer fail.
 * Signed Smart CDN URLs now work for file names with spaces and parentheses.
+* Resumable uploads no longer follow redirects to another host. Such an upload now fails with a `TusCommunicationError`.
 
 ### 2.0.0 / 2026-10-11 ###
 * Added `AsyncTransloadit` with asyncio support for the existing synchronous client's Assembly, Template and billing methods, plus Smart CDN URL signing. Polling uses `asyncio.sleep`; resumable uploads run tuspy in worker threads.

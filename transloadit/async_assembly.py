@@ -1,9 +1,7 @@
 import asyncio
 import math
 
-from tusclient import client as tus
-
-from . import optionbuilder
+from . import optionbuilder, tus
 from .response import AssemblyPollingError
 from .upload import get_upload_filename, get_upload_headers, run_upload_worker
 

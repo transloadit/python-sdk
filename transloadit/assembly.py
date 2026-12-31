@@ -1,9 +1,7 @@
 import math
 from time import sleep
 
-from tusclient import client as tus
-
-from . import optionbuilder
+from . import optionbuilder, tus
 from .response import AssemblyPollingError
 from .upload import get_upload_filename, get_upload_headers
 
