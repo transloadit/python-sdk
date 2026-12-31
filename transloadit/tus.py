@@ -6,8 +6,14 @@ from tusclient import client, uploader
 from tusclient.exceptions import TusCommunicationError, TusUploadFailed
 from tusclient.request import TusRequest, catch_requests_error
 
+from .request_errors import hide_request_url
+
 
 class _Session(requests.Session):
+    def request(self, method, url, *args, **kwargs):
+        with hide_request_url(url):
+            return super().request(method, url, *args, **kwargs)
+
     def rebuild_auth(self, prepared_request, response):
         # Requests calls this hook for each redirect, before it sends the next request.
         # Its rule for keeping credentials is also the rule for the upload: the same

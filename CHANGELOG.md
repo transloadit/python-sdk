@@ -4,6 +4,7 @@
 * Two different requests with the same parameters within one second no longer fail.
 * Signed Smart CDN URLs now work for file names with spaces and parentheses.
 * Resumable uploads no longer follow redirects to another host. Such an upload now fails with a `TusCommunicationError`.
+* Network errors of API requests and resumable uploads no longer contain the request URL, only its scheme, host and port. Their classes stay the same.
 
 ### 2.0.0 / 2026-10-11 ###
 * Added `AsyncTransloadit` with asyncio support for the existing synchronous client's Assembly, Template and billing methods, plus Smart CDN URL signing. Polling uses `asyncio.sleep`; resumable uploads run tuspy in worker threads.
