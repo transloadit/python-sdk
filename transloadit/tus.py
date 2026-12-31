@@ -24,11 +24,24 @@ class _Session(requests.Session):
                 "to another host, which is not followed.",
                 response.status_code,
             )
+        if response.request.method == "PATCH" and response.status_code not in (307, 308):
+            raise TusCommunicationError(
+                f"The upload server answered with status {response.status_code}, a redirect "
+                "that is followed without the file content.",
+                response.status_code,
+            )
         super().rebuild_auth(prepared_request, response)
 
 
 # tuspy has no option for redirects or for a session. The methods below are those of
 # tuspy that send a request, with the session above instead of the requests module.
+
+
+def _read_offset(headers):
+    try:
+        return int(headers.get("upload-offset"))
+    except (TypeError, ValueError):
+        return None
 
 
 class _Request(TusRequest):
@@ -40,6 +53,7 @@ class _Request(TusRequest):
                 response = session.patch(self._url, data=chunk, headers=self._request_headers)
         except requests.RequestException as error:
             raise TusUploadFailed(error)
+        self.sent_bytes = int(response.request.headers.get("Content-Length", 0))
         self.status_code = response.status_code
         self.response_content = response.content
         self.response_headers = {name.lower(): value for name, value in response.headers.items()}
@@ -66,14 +80,14 @@ class Uploader(uploader.Uploader):
         with _Session() as session:
             # Like tuspy, this does not follow any redirects.
             response = session.head(self.url, headers=self.get_headers())
-        offset = response.headers.get("upload-offset")
-        if offset is None:
+        offset = _read_offset(response.headers)
+        if offset is None or not 200 <= response.status_code < 300:
             raise TusCommunicationError(
                 f"Attempt to retrieve offset fails with status {response.status_code}",
                 response.status_code,
                 response.content,
             )
-        return int(offset)
+        return offset
 
     def _do_request(self):
         self.request = _Request(self)
@@ -83,6 +97,18 @@ class Uploader(uploader.Uploader):
                 raise TusUploadFailed("", self.request.status_code, self.request.response_content)
         except TusUploadFailed as error:
             self._retry_or_cry(error)
+        else:
+            if self.offset == self.stop_at:
+                return  # A retry found out that the server already has the whole file.
+            # Without progress, tuspy would send the same part of the file forever.
+            offset = _read_offset(self.request.response_headers)
+            if offset is None or not self.offset < offset <= self.offset + self.request.sent_bytes:
+                raise TusCommunicationError(
+                    f"The upload server answered with offset {offset} after it was sent "
+                    f"{self.request.sent_bytes} bytes at offset {self.offset}.",
+                    self.request.status_code,
+                    self.request.response_content,
+                )
 
 
 class TusClient(client.TusClient):

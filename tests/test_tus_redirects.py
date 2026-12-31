@@ -1,6 +1,7 @@
 """Redirects during resumable uploads, with a local server for each host."""
 import asyncio
 import io
+import tempfile
 from contextlib import asynccontextmanager
 
 from aiohttp import web
@@ -8,10 +9,16 @@ import pytest
 from tusclient.exceptions import TusCommunicationError
 
 from tests.test_transport import call
+from transloadit import tus
 from transloadit.async_client import AsyncTransloadit
 from transloadit.client import Transloadit
 
 FILE = b"content of the file"
+
+
+@pytest.fixture(autouse=True)
+def no_retry_delay(monkeypatch):
+    monkeypatch.setattr("tusclient.uploader.uploader.time.sleep", lambda delay: None)
 
 
 class UploadServer:
@@ -19,6 +26,8 @@ class UploadServer:
         self.requests = []
         self.redirects = {}
         self.unavailable = 0
+        self.patch_headers = None
+        self.head = 200, {"Upload-Offset": "0"}
 
     async def handle(self, request):
         body = await request.read()
@@ -35,9 +44,12 @@ class UploadServer:
             if self.unavailable:
                 self.unavailable -= 1
                 return web.Response(status=503)
-            return web.Response(status=204, headers={"Upload-Offset": str(len(body))})
+            offset = int(request.headers["Upload-Offset"]) + len(body)
+            headers = {"Upload-Offset": str(offset)} if self.patch_headers is None else self.patch_headers
+            return web.Response(status=204, headers=headers)
         if request.method == "HEAD":
-            return web.Response(headers={"Upload-Offset": "0"})
+            status, headers = self.head
+            return web.Response(status=status, headers=headers)
         return web.Response(status=201, headers={"Location": request.path + "/1"})
 
 
@@ -57,11 +69,11 @@ async def serve():
         await runner.cleanup()
 
 
-async def upload(mode, server, retries=0):
+async def upload(mode, server, retries=0, file=None):
     cls = Transloadit if mode == "sync" else AsyncTransloadit
     client = cls("key", "secret", service=server.url)
     assembly = client.new_assembly()
-    assembly.add_file(io.BytesIO(FILE))
+    assembly.add_file(file or io.BytesIO(FILE))
     try:
         return await call(assembly, "create", retries=retries)
     finally:
@@ -109,6 +121,33 @@ def test_upload_still_follows_redirects_on_the_same_host(mode):
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize("status", [301, 302, 303])
+def test_upload_stops_at_a_redirect_that_drops_the_content(mode, status):
+    async def scenario():
+        async with serve() as server:
+            server.redirects["PATCH", "/uploads/1"] = status, "/uploads/2"
+            with pytest.raises(TusCommunicationError, match=f"status {status}.*without the file content") as caught:
+                await upload(mode, server, retries=3)
+            assert caught.value.status_code == status
+            assert server.requests[-1] == ("PATCH", "/uploads/1", FILE)
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize("headers", [
+    {"Upload-Offset": "0"}, {"Upload-Offset": "1000"}, {"Upload-Offset": "text"}, {},
+])
+def test_upload_stops_at_an_unexpected_offset(mode, headers):
+    async def scenario():
+        async with serve() as server:
+            server.patch_headers = headers
+            with pytest.raises(TusCommunicationError, match="answered with offset"):
+                await upload(mode, server, retries=3)
+            assert [request[0] for request in server.requests].count("PATCH") == 1
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
 def test_relative_upload_url_belongs_to_the_last_address(mode):
     async def scenario():
         async with serve() as server:
@@ -131,9 +170,51 @@ def test_upload_does_not_use_the_location_of_an_error(mode):
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
-def test_upload_still_retries_after_an_error(mode, monkeypatch):
-    monkeypatch.setattr("tusclient.uploader.uploader.time.sleep", lambda delay: None)
+def test_upload_succeeds_if_only_the_last_answer_was_lost(mode):
+    async def scenario():
+        async with serve() as server:
+            server.unavailable = 1
+            server.head = 200, {"Upload-Offset": str(len(FILE))}
+            response = await upload(mode, server, retries=1)
+            assert response.data["ok"] == "ASSEMBLY_UPLOADING"
+            assert server.requests[-1] == ("PATCH", "/uploads/1", b"")
+    asyncio.run(scenario())
 
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize("head", [(500, {"Upload-Offset": "5"}), (200, {"Upload-Offset": "text"})])
+def test_upload_does_not_continue_at_an_invalid_offset(mode, head):
+    async def scenario():
+        async with serve() as server:
+            server.unavailable = 1
+            server.head = head
+            with pytest.raises(TusCommunicationError, match="retrieve offset"):
+                await upload(mode, server, retries=1)
+            assert server.requests[-1][0] == "HEAD"
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_text_file_with_several_parts_is_complete(mode, monkeypatch):
+    text = "\u00e9" * 10
+    # Reading n characters of a text file sends more than n bytes.
+    original = tus.Uploader.__init__
+    monkeypatch.setattr(tus.Uploader, "__init__", lambda self, *args, **kwargs:
+                        original(self, *args, **{**kwargs, "chunk_size": 4}))
+
+    async def scenario():
+        async with serve() as server:
+            with tempfile.TemporaryFile("w+", encoding="utf-8") as file:
+                file.write(text)
+                file.flush()
+                await upload(mode, server, file=file)
+            sent = b"".join(body for method, _, body in server.requests if method == "PATCH")
+            assert sent.decode() == text
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_upload_still_retries_after_an_error(mode):
     async def scenario():
         async with serve() as server:
             server.unavailable = 2
