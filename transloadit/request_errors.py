@@ -72,7 +72,8 @@ def _url_texts(urls):
         url = str(url)
         texts.add(url)
         try:
-            forms = (url, str(URL(url)))  # aiohttp encodes the URL again.
+            # aiohttp encodes the URL again and removes the fragment.
+            forms = (url, str(URL(url)), str(URL(url).with_fragment(None)))
             texts.update(forms)
             for parts in map(urlsplit, forms):
                 target = parts.path + ("?" + parts.query if parts.query else "")
@@ -85,9 +86,9 @@ def _url_texts(urls):
 
 def _clean_text(text, texts):
     for url in texts:
-        # The library can have added a query to the URL that this module knows.
-        text = re.sub(re.escape(url) + r"(?:[?&]\S*)?", HIDDEN, text)
-    text = re.sub(r"(?<=//)[^\s/@]+@", "", text)  # The name and password of a proxy.
+        # The library can have added a query, and "/" before it, to the URL that this module knows.
+        text = re.sub(re.escape(url) + r"(?:/?[?&]\S*)?", HIDDEN, text)
+    text = re.sub(r"(?<=//)[^\s/]+@", "", text)  # The name and password of a proxy.
     # The libraries can encode a URL in a different way.
     return re.sub(r"\S+", lambda word: HIDDEN if re.search("(?:params|signature)=", word[0]) else word[0], text)
 

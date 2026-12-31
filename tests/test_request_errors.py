@@ -151,6 +151,8 @@ def test_connection_timeout_does_not_contain_the_query():
             params = {"note": f"it's {MARKER}"}
             for attempt in (client.list_assemblies(params), client.request.get("http://example.com/path", params),
                             client.request.public("GET", "http://example.com/path", params),
+                            client.request.public("GET", "http://example.com", params),
+                            client.request.public("GET", "http://example.com/path#part", params),
                             client.request.public("GET", f"http://example.com/a b/{MARKER}?b=1", params)):
                 with pytest.raises(aiohttp.ConnectionTimeoutError) as caught:
                     await attempt
@@ -266,10 +268,11 @@ def test_sync_error_does_not_contain_the_credentials_of_netrc(monkeypatch, tmp_p
 @pytest.mark.parametrize("mode", ["sync", "async"])
 @pytest.mark.parametrize("operation", ["list", "get assembly"])
 @pytest.mark.parametrize("address", ["127.0.0.1:port", "127.0.0.1:99999", "[invalid"])
-def test_error_of_an_invalid_proxy_does_not_contain_its_password(mode, operation, address, monkeypatch):
+@pytest.mark.parametrize("password", [MARKER, f"pass@{MARKER}"])
+def test_error_of_an_invalid_proxy_does_not_contain_its_password(mode, operation, address, password, monkeypatch):
     async def scenario():
         async with failing_client(mode, "refused", monkeypatch) as client:
-            monkeypatch.setenv("http_proxy", f"http://name:{MARKER}@{address}")
+            monkeypatch.setenv("http_proxy", f"http://name:{password}@{address}")
             client.auth_key = client.auth_secret = "other"
             client.request._sign_data = lambda message: "signature"
             assert find_marker(await fail(client, operation)) == []
