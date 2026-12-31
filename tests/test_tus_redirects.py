@@ -177,12 +177,13 @@ def test_upload_succeeds_if_only_the_last_answer_was_lost(mode):
             server.head = 200, {"Upload-Offset": str(len(FILE))}
             response = await upload(mode, server, retries=1)
             assert response.data["ok"] == "ASSEMBLY_UPLOADING"
-            assert server.requests[-1] == ("PATCH", "/uploads/1", b"")
+            assert server.requests[-1][0] == "HEAD"
     asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("mode", ["sync", "async"])
-@pytest.mark.parametrize("head", [(500, {"Upload-Offset": "5"}), (200, {"Upload-Offset": "text"})])
+@pytest.mark.parametrize("head", [(500, {"Upload-Offset": "5"}), (200, {"Upload-Offset": "text"}),
+                                  (200, {"Upload-Offset": "-1"}), (200, {"Upload-Offset": "1000"})])
 def test_upload_does_not_continue_at_an_invalid_offset(mode, head):
     async def scenario():
         async with serve() as server:
@@ -191,6 +192,17 @@ def test_upload_does_not_continue_at_an_invalid_offset(mode, head):
             with pytest.raises(TusCommunicationError, match="retrieve offset"):
                 await upload(mode, server, retries=1)
             assert server.requests[-1][0] == "HEAD"
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+def test_upload_continues_after_the_stored_part(mode):
+    async def scenario():
+        async with serve() as server:
+            server.unavailable = 1
+            server.head = 200, {"Upload-Offset": "5"}
+            await upload(mode, server, retries=1)
+            assert server.requests[-1] == ("PATCH", "/uploads/1", FILE[5:])
     asyncio.run(scenario())
 
 

@@ -49,11 +49,12 @@ class _Request(TusRequest):
         try:
             chunk = self.file.read(self._content_length)
             self.add_checksum(chunk)
+            # Requests sends the content of text files as UTF-8.
+            self.sent_bytes = len(chunk.encode() if isinstance(chunk, str) else chunk)
             with _Session() as session:
                 response = session.patch(self._url, data=chunk, headers=self._request_headers)
         except requests.RequestException as error:
             raise TusUploadFailed(error)
-        self.sent_bytes = int(response.request.headers.get("Content-Length", 0))
         self.status_code = response.status_code
         self.response_content = response.content
         self.response_headers = {name.lower(): value for name, value in response.headers.items()}
@@ -87,10 +88,21 @@ class Uploader(uploader.Uploader):
                 response.status_code,
                 response.content,
             )
+        request = getattr(self, "request", None)  # The one that failed.
+        if offset < 0 or request is not None and offset > self.offset + request.sent_bytes:
+            raise TusCommunicationError(
+                f"Attempt to retrieve offset returned {offset}, which was not sent yet",
+                response.status_code,
+                response.content,
+            )
         return offset
 
     def _do_request(self):
         self.request = _Request(self)
+        if self.offset == self.stop_at:
+            # A retry found out that the server already has the whole file.
+            self.request.response_headers = {"upload-offset": str(self.offset)}
+            return
         try:
             self.request.perform()
             if not 200 <= self.request.status_code < 300:
@@ -98,8 +110,6 @@ class Uploader(uploader.Uploader):
         except TusUploadFailed as error:
             self._retry_or_cry(error)
         else:
-            if self.offset == self.stop_at:
-                return  # A retry found out that the server already has the whole file.
             # Without progress, tuspy would send the same part of the file forever.
             offset = _read_offset(self.request.response_headers)
             if offset is None or not self.offset < offset <= self.offset + self.request.sent_bytes:
