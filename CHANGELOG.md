@@ -1,4 +1,4 @@
-### Unreleased ###
+### 2.1.0 / 2026-12-31 ###
 * Steps passed as options, such as `new_assembly({"steps": {...}})`, are now sent. Before, only Steps added with `add_step()` were.
 * Resumable uploads now send the `Transloadit-Client` header, like other requests.
 * Two different requests with the same parameters within one second no longer fail.

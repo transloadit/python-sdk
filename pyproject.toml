@@ -1,6 +1,6 @@
 [project]
 name = "pytransloadit"
-version = "2.0.0"
+version = "2.1.0"
 description = "A Python Integration for Transloadit's file uploading and encoding service."
 authors = [{ name = "Ifedapo Olarewaju" }]
 maintainers = [{ name = "Florian Kuenzig" }, { name = "Arnaud Limbourg" }]
