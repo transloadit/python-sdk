@@ -7,6 +7,7 @@ import json
 import mimetypes
 import os
 import threading
+import uuid
 from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from types import MappingProxyType
@@ -18,6 +19,7 @@ from requests.structures import CaseInsensitiveDict
 from . import __version__
 from .api_url import should_sign_api_url
 from .network import async_network_options
+from .request_errors import hide_request_url
 from .response import Response
 from .upload import get_upload_filename, run_upload_worker
 
@@ -195,21 +197,22 @@ class AsyncRequest:
         """
         url = self._get_full_url(path)
         query = self._to_request_payload(url, params)
-        if not should_sign_api_url(url, self.transloadit.service):
-            # Preparing a URL performs no I/O and preserves Requests' query semantics
-            # for mappings, repeated pairs, strings, bytes and iterable values.
-            url = requests.Request("GET", url, params=query).prepare().url
-            query = None
-        async with self._api_session(url) as session, session.get(
-            url,
-            params=query,
-            **(await self._request_options(url)),
-        ) as response:
-            return Response(
-                data=await self._read_response_data(response),
-                status_code=response.status,
-                headers=CaseInsensitiveDict(response.headers),
-            )
+        with hide_request_url(url):
+            if not should_sign_api_url(url, self.transloadit.service):
+                # Preparing a URL performs no I/O and preserves Requests' query semantics
+                # for mappings, repeated pairs, strings, bytes and iterable values.
+                url = requests.Request("GET", url, params=query).prepare().url
+                query = None
+            async with self._api_session(url) as session, session.get(
+                url,
+                params=query,
+                **(await self._request_options(url)),
+            ) as response:
+                return Response(
+                    data=await self._read_response_data(response),
+                    status_code=response.status,
+                    headers=CaseInsensitiveDict(response.headers),
+                )
 
     async def post(self, path, data=None, extra_data=None, files=None):
         """
@@ -248,16 +251,17 @@ class AsyncRequest:
             payload = self._normalize_payload(data)
 
         try:
-            async with self._api_session(url) as session, getattr(session, method)(
-                url,
-                data=payload,
-                **(await self._request_options(url)),
-            ) as response:
-                return Response(
-                    data=await self._read_response_data(response),
-                    status_code=response.status,
-                    headers=CaseInsensitiveDict(response.headers),
-                )
+            with hide_request_url(url):
+                async with self._api_session(url) as session, getattr(session, method)(
+                    url,
+                    data=payload,
+                    **(await self._request_options(url)),
+                ) as response:
+                    return Response(
+                        data=await self._read_response_data(response),
+                        status_code=response.status,
+                        headers=CaseInsensitiveDict(response.headers),
+                    )
         finally:
             if uploads:
                 for upload in uploads:
@@ -279,16 +283,17 @@ class AsyncRequest:
         """
         url = self._get_full_url(path)
         data = self._normalize_payload(self._to_request_payload(url, data) or {})
-        async with self._api_session(url) as session, session.delete(
-            url,
-            data=data,
-            **(await self._request_options(url)),
-        ) as response:
-            return Response(
-                data=await self._read_response_data(response),
-                status_code=response.status,
-                headers=CaseInsensitiveDict(response.headers),
-            )
+        with hide_request_url(url):
+            async with self._api_session(url) as session, session.delete(
+                url,
+                data=data,
+                **(await self._request_options(url)),
+            ) as response:
+                return Response(
+                    data=await self._read_response_data(response),
+                    status_code=response.status,
+                    headers=CaseInsensitiveDict(response.headers),
+                )
 
     def _to_payload(self, data):
         data = copy.deepcopy(data or {})
@@ -300,6 +305,10 @@ class AsyncRequest:
             "key": self.transloadit.auth_key,
             "expires": expiry.strftime("%Y/%m/%d %H:%M:%S+00:00"),
         })
+        # Identical signed params are refused, so every request needs its own nonce.
+        # Leave a nonce set by the caller alone, also in the older place inside "auth".
+        if auth.get("nonce") is None and data.get("nonce") is None:
+            data["nonce"] = str(uuid.uuid4())
         data["auth"] = auth
         json_data = json.dumps(data)
         return {"params": json_data, "signature": self._sign_data(json_data)}
@@ -334,9 +343,11 @@ class AsyncRequest:
         # A separate session prevents injected session cookies/auth from leaking
         # onto credential-free Assembly capability requests.
         url = self._get_full_url(path)
-        async with self._isolated_session() as session:
-            async with session.request(method, url, params=params, data=data,
-                                       headers=self._headers(), timeout=self._timeout(), allow_redirects=False,
-                                       **(await async_network_options(url, self._session))) as response:
+        with hide_request_url(url):
+            async with self._isolated_session() as session, session.request(
+                method, url, params=params, data=data,
+                headers=self._headers(), timeout=self._timeout(), allow_redirects=False,
+                **(await async_network_options(url, self._session)),
+            ) as response:
                 return Response(data=await self._read_response_data(response), status_code=response.status,
                                 headers=CaseInsensitiveDict(response.headers))

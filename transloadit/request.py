@@ -2,6 +2,7 @@ import copy
 import hashlib
 import hmac
 import json
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -9,6 +10,7 @@ import requests
 from . import __version__
 from .api_url import should_sign_api_url
 from .network import sync_network_options
+from .request_errors import hide_request_url
 from .response import Response, as_response
 
 TIMEOUT = 60
@@ -43,13 +45,14 @@ class Request:
         Return an instance of <transloadit.response.Response>
         """
         url = self._get_full_url(path)
-        return requests.get(
-            url,
-            params=self._to_request_payload(url, params),
-            headers=self.HEADERS,
-            timeout=TIMEOUT,
-            allow_redirects=False,
-        )
+        with hide_request_url(url):
+            return requests.get(
+                url,
+                params=self._to_request_payload(url, params),
+                headers=self.HEADERS,
+                timeout=TIMEOUT,
+                allow_redirects=False,
+            )
 
     @as_response
     def post(self, path, data=None, extra_data=None, files=None):
@@ -72,14 +75,15 @@ class Request:
             if data is None:
                 data = {}
             data.update(extra_data)
-        return requests.post(
-            url,
-            data=data,
-            files=files,
-            headers=self.HEADERS,
-            timeout=TIMEOUT,
-            allow_redirects=False,
-        )
+        with hide_request_url(url):
+            return requests.post(
+                url,
+                data=data,
+                files=files,
+                headers=self.HEADERS,
+                timeout=TIMEOUT,
+                allow_redirects=False,
+            )
 
     @as_response
     def put(self, path, data=None, extra_data=None, files=None):
@@ -96,14 +100,15 @@ class Request:
         data = self._to_request_payload(url, data) or {}
         if extra_data:
             data.update(extra_data)
-        return requests.put(
-            url,
-            data=data,
-            files=files,
-            headers=self.HEADERS,
-            timeout=TIMEOUT,
-            allow_redirects=False,
-        )
+        with hide_request_url(url):
+            return requests.put(
+                url,
+                data=data,
+                files=files,
+                headers=self.HEADERS,
+                timeout=TIMEOUT,
+                allow_redirects=False,
+            )
 
     @as_response
     def delete(self, path, data=None):
@@ -118,13 +123,14 @@ class Request:
         """
         url = self._get_full_url(path)
         data = self._to_request_payload(url, data)
-        return requests.delete(
-            url,
-            data=data,
-            headers=self.HEADERS,
-            timeout=TIMEOUT,
-            allow_redirects=False,
-        )
+        with hide_request_url(url):
+            return requests.delete(
+                url,
+                data=data,
+                headers=self.HEADERS,
+                timeout=TIMEOUT,
+                allow_redirects=False,
+            )
 
     def _to_payload(self, data):
         data = copy.deepcopy(data or {})
@@ -136,6 +142,10 @@ class Request:
             "key": self.transloadit.auth_key,
             "expires": expiry.strftime("%Y/%m/%d %H:%M:%S+00:00"),
         })
+        # Identical signed params are refused, so every request needs its own nonce.
+        # Leave a nonce set by the caller alone, also in the older place inside "auth".
+        if auth.get("nonce") is None and data.get("nonce") is None:
+            data["nonce"] = str(uuid.uuid4())
         data["auth"] = auth
         json_data = json.dumps(data)
         return {"params": json_data, "signature": self._sign_data(json_data)}
@@ -158,9 +168,9 @@ class Request:
             return self.transloadit.service + url
 
     def public(self, method, path, params=None, data=None):
-        with requests.Session() as session:
+        url = self._get_full_url(path)
+        with hide_request_url(url), requests.Session() as session:
             session.trust_env = False  # Do not borrow netrc credentials for Assembly capability URLs.
-            url = self._get_full_url(path)
             raw = session.request(method, url, params=params, data=data,
                                   headers=self.HEADERS, timeout=TIMEOUT, allow_redirects=False, **sync_network_options(url))
             return Response(raw)

@@ -10,6 +10,7 @@ import urllib.parse
 import requests_mock
 
 from . import request_body_matcher
+from transloadit.async_client import AsyncTransloadit
 from transloadit.client import Transloadit
 from transloadit.response import Response
 
@@ -343,3 +344,42 @@ class ClientTest(unittest.TestCase):
                     "file.jpg",
                     {reserved_key: "override"},
                 )
+
+    def test_get_signed_smart_cdn_url_encodes_like_node(self):
+        # Expected values were created with getSignedSmartCdnUrl() of @transloadit/utils.
+        cases = [
+            ("template", "my file (1).jpg", {},
+             "template/my%20file%20(1).jpg?auth_key=test-key&exp=1732550672867&sig=sha256%3Ab4cda422f504bf850da6db9548491416741c52597e540a52db55ff4e97e34d5b"),
+            ("my template (v2)", "folder/a b.jpg", {},
+             "my%20template%20(v2)/folder%2Fa%20b.jpg?auth_key=test-key&exp=1732550672867&sig=sha256%3A8a736b604b300b727a507033995e3f8e72070875f1d20b0478e00d2ffb6d4cdc"),
+            ("template", "it's!*+~&=%?#/x.jpg", {},
+             "template/it's!*%2B~%26%3D%25%3F%23%2Fx.jpg?auth_key=test-key&exp=1732550672867&sig=sha256%3Af067e959e9c14f6c2be9cdf8a0e7e67e2fff9265d23c4a632c9cbfa077c1fa9a"),
+            ("template", "100%25/%20.jpg", {},
+             "template/100%2525%2F%2520.jpg?auth_key=test-key&exp=1732550672867&sig=sha256%3A325c114b70dd45f2b08089b59e74e7ec66f18b46d7bd3047534f54ebfc83d71d"),
+            ("template", "héllo/日本語 😀.jpg", {},
+             "template/h%C3%A9llo%2F%E6%97%A5%E6%9C%AC%E8%AA%9E%20%F0%9F%98%80.jpg?auth_key=test-key&exp=1732550672867&sig=sha256%3A8d8712a9c4093209a0894eefbace6b666de6614ace8a67bbb954f0a7c27b453e"),
+            ("template", "", {},
+             "template/?auth_key=test-key&exp=1732550672867&sig=sha256%3Aca050c09787133db7d6172fe4f6c4e24800186fce727bbd36d332dabf951fa16"),
+            ("template", "file.jpg", {"text": "a b(c)!'*+~&=%/?#"},
+             "template/file.jpg?auth_key=test-key&exp=1732550672867&text=a+b%28c%29%21%27*%2B%7E%26%3D%25%2F%3F%23&sig=sha256%3A649e35ce6eeed78271d00b5105dd4b871dd7a3074fee7df4f8a6f1f6c86a7747"),
+            ("template", "file.jpg", {"k *~(é)": "é日本😀"},
+             "template/file.jpg?auth_key=test-key&exp=1732550672867&k+*%7E%28%C3%A9%29=%C3%A9%E6%97%A5%E6%9C%AC%F0%9F%98%80&sig=sha256%3A935f3eb9c7706fa8277e3fb5729ad82fb7324615d82f67006910e1ed1641fdd2"),
+            # Repeated parameters keep their order.
+            ("template", "file.jpg", {"empty": "", "none": [], "tags": ["b", "a", "", "a b"]},
+             "template/file.jpg?auth_key=test-key&empty=&exp=1732550672867&tags=b&tags=a&tags=&tags=a+b&sig=sha256%3A3f1b03244602eed937fcc90e351a386c85b0b86f95bf12f48f6f3615f833335e"),
+            ("template", "file.jpg",
+             {"b": "1", "a": "2", "Z": "3", "a b": "4", "a*": "5", "a~": "6", "_": "7", "é": "8"},
+             "template/file.jpg?Z=3&_=7&a=2&a+b=4&a*=5&auth_key=test-key&a%7E=6&b=1&exp=1732550672867&%C3%A9=8&sig=sha256%3A9e16b047fe06e03fb2494fa52ab77c0c943bc925c667077f3a49c22b9a1994b5"),
+            ("template", "file.jpg", {"\uff5a": "1", "😀": "2", "z": "3"},
+             "template/file.jpg?auth_key=test-key&exp=1732550672867&z=3&%F0%9F%98%80=2&%EF%BD%9A=1&sig=sha256%3A8c4b5991107af52e4c756341f4e3de3c991e9be90820903b4dd31972ef94eb88"),
+            ("my-template_1.0", "file-1_a.jpg", {"width": 100, "crop": True},
+             "my-template_1.0/file-1_a.jpg?auth_key=test-key&crop=true&exp=1732550672867&width=100&sig=sha256%3A8cc0291375b9a5bea37fb41a3be3a72ea68042a4a9c7b6e5835ed4fea0cfa1ce"),
+        ]
+        for client_class in (Transloadit, AsyncTransloadit):
+            client = client_class("test-key", "test-secret")
+            for template, input_, url_params, expected in cases:
+                with self.subTest(client=client_class.__name__, input=input_, url_params=url_params):
+                    url = client.get_signed_smart_cdn_url(
+                        "workspace", template, input_, url_params, expires_at_ms=self.expire_at_ms
+                    )
+                    self.assertEqual(url, "https://workspace.tlcdn.com/" + expected)

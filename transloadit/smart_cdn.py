@@ -3,7 +3,7 @@ import hmac
 import re
 import time
 from typing import List, Optional, Tuple, Union
-from urllib.parse import quote_plus, urlencode
+from urllib.parse import quote, quote_plus, urlencode
 
 URL_PARAM_VALUE = Union[str, int, float, bool]
 URL_PARAM_VALUES = Union[
@@ -31,6 +31,18 @@ def _validate_workspace_slug(workspace: str) -> str:
     return workspace
 
 
+def _encode_path_segment(value: str) -> str:
+    # Same result as JavaScript's encodeURIComponent().
+    return quote(value, safe="!'()*")
+
+
+def _encode_query(params: list) -> str:
+    # Same result as sort() and toString() of JavaScript's URLSearchParams, which
+    # compares names by UTF-16 code units, keeps "*" and escapes "~".
+    sorted_params = sorted(params, key=lambda item: item[0].encode("utf-16-be"))
+    return urlencode(sorted_params, doseq=True, safe="*").replace("~", "%7E")
+
+
 def build_signed_smart_cdn_url(
     *,
     auth_key: str,
@@ -41,9 +53,9 @@ def build_signed_smart_cdn_url(
     url_params: Optional[dict[str, URL_PARAM_VALUES]] = None,
     expires_at_ms: Optional[int] = None,
 ) -> str:
-    workspace_slug = quote_plus(_validate_workspace_slug(workspace))
-    template_slug = quote_plus(template)
-    input_field = quote_plus(input)
+    workspace_slug = _encode_path_segment(_validate_workspace_slug(workspace))
+    template_slug = _encode_path_segment(template)
+    input_field = _encode_path_segment(input)
 
     expiry = (
         expires_at_ms
@@ -72,8 +84,7 @@ def build_signed_smart_cdn_url(
 
     params.append(("auth_key", auth_key))
     params.append(("exp", str(expiry)))
-    sorted_params = sorted(params, key=lambda item: item[0])
-    query_string = urlencode(sorted_params, doseq=True)
+    query_string = _encode_query(params)
 
     string_to_sign = f"{workspace_slug}/{template_slug}/{input_field}?{query_string}"
     algorithm = "sha256"
