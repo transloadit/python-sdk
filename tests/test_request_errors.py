@@ -194,7 +194,7 @@ def test_network_error_keeps_other_details(monkeypatch):
         async with failing_client("sync", "refused", monkeypatch) as client:
             error = await fail(client, "list")
             assert "Max retries exceeded with url: [hidden] (Caused by" in str(error)
-            assert "Connection refused" in str(error)
+            assert "Failed to establish a new connection" in str(error)
             assert error.request.method == "GET"
             assert error.request.url == "http://127.0.0.1:1"
             assert isinstance(error.args[0].reason.__cause__, ConnectionRefusedError)
