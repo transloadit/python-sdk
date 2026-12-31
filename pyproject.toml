@@ -1,6 +1,6 @@
 [project]
 name = "pytransloadit"
-version = "2.1.1"
+version = "2.1.0"
 description = "A Python Integration for Transloadit's file uploading and encoding service."
 authors = [{ name = "Ifedapo Olarewaju" }]
 maintainers = [{ name = "Florian Kuenzig" }, { name = "Arnaud Limbourg" }]
@@ -28,8 +28,8 @@ dependencies = [
     # Async support is part of the standard 2.0 API, and aiohttp already ships in 1.x.
     "aiohttp>=3.14.4,<4",
     "requests>=2.33,<3",
-    # transloadit/tus.py replaces internal methods of tuspy, which changed in 1.2.0.
-    "tuspy>=1.0.0,<1.2",
+    # With tuspy 1.2.0, every part of a resumable upload fails once (see transloadit/tus.py).
+    "tuspy>=1.0.0,!=1.2.0,<2.0.0",
     "urllib3>=2.8.0,<3",
 ]
 
