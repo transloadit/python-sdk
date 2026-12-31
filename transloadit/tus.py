@@ -24,10 +24,10 @@ class _Session(requests.Session):
                 "to another host, which is not followed.",
                 response.status_code,
             )
-        if response.request.method == "PATCH" and response.status_code not in (307, 308):
+        if response.status_code not in (307, 308):  # Requests sends a GET or drops the content.
             raise TusCommunicationError(
                 f"The upload server answered with status {response.status_code}, a redirect "
-                "that is followed without the file content.",
+                "that does not repeat the request.",
                 response.status_code,
             )
         super().rebuild_auth(prepared_request, response)

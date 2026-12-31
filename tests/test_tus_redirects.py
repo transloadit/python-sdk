@@ -126,10 +126,22 @@ def test_upload_stops_at_a_redirect_that_drops_the_content(mode, status):
     async def scenario():
         async with serve() as server:
             server.redirects["PATCH", "/uploads/1"] = status, "/uploads/2"
-            with pytest.raises(TusCommunicationError, match=f"status {status}.*without the file content") as caught:
+            with pytest.raises(TusCommunicationError, match=f"status {status}.*not repeat the request") as caught:
                 await upload(mode, server, retries=3)
             assert caught.value.status_code == status
             assert server.requests[-1] == ("PATCH", "/uploads/1", FILE)
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize("status", [301, 302, 303])
+def test_upload_creation_does_not_become_another_request(mode, status):
+    async def scenario():
+        async with serve() as server:
+            server.redirects["POST", "/uploads"] = status, "/moved"
+            with pytest.raises(TusCommunicationError, match=f"status {status}.*not repeat the request"):
+                await upload(mode, server)
+            assert server.requests[-1][:2] == ("POST", "/uploads")
     asyncio.run(scenario())
 
 
