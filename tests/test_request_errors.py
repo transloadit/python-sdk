@@ -37,6 +37,7 @@ FAILURES = {
     "invalid chunk": (requests.exceptions.ChunkedEncodingError, aiohttp.ClientResponseError),
     "timeout": (requests.ReadTimeout, aiohttp.SocketTimeoutError),
     "proxy refuses": (requests.exceptions.ProxyError, aiohttp.ClientHttpProxyError),
+    "no TLS after proxy": (requests.exceptions.SSLError, aiohttp.ClientConnectorSSLError),
 }
 
 ANSWERS = {
@@ -45,6 +46,7 @@ ANSWERS = {
     "short body": b"HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{",
     "invalid chunk": b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nxyz\r\n",
     "proxy refuses": b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n",
+    "no TLS after proxy": b"HTTP/1.1 200 OK\r\n\r\n",
 }
 
 
@@ -61,6 +63,10 @@ async def failing_client(mode, failure, monkeypatch, session=None):
                 await asyncio.sleep(1)
             writer.write(ANSWERS.get(failure, b""))
             await writer.drain()
+            if failure == "no TLS after proxy":
+                await reader.read(1024)
+                writer.write(ANSWERS["no TLS"])
+                await writer.drain()
         except OSError:
             pass
         finally:
@@ -76,8 +82,8 @@ async def failing_client(mode, failure, monkeypatch, session=None):
         service = "http://127.0.0.1:1"
     elif failure == "no TLS":
         service = service.replace("http", "https")
-    elif failure == "proxy refuses":
-        monkeypatch.setenv("https_proxy", service)
+    elif "proxy" in failure:
+        monkeypatch.setenv("https_proxy", service.replace("//", f"//name:{MARKER}@"))
         service = "https://api.invalid"
     if mode == "sync":
         client = Transloadit(MARKER, "secret", service=service)
@@ -230,3 +236,48 @@ def test_error_that_the_caller_handles_stays_the_same(mode, monkeypatch):
             assert own_error.request is own_request
             assert own_error.args == (f"http://example.com/{MARKER}",)
     asyncio.run(scenario())
+
+
+def test_async_error_does_not_contain_the_credentials_of_the_session(monkeypatch):
+    async def scenario():
+        headers = {"Authorization": f"Bearer {MARKER}", "Cookie": f"id={MARKER}", "X-Trace": "kept"}
+        async with aiohttp.ClientSession(headers=headers) as session:
+            async with failing_client("async", "invalid answer", monkeypatch, session) as client:
+                error = await fail(client, "list")
+                assert find_marker(error) == []
+                assert error.request_info.headers["x-trace"] == "kept"
+                assert session.headers["Authorization"] == f"Bearer {MARKER}"
+    asyncio.run(scenario())
+
+
+def test_sync_error_does_not_contain_the_credentials_of_netrc(monkeypatch, tmp_path):
+    netrc = tmp_path / "netrc"
+    netrc.write_text(f"machine 127.0.0.1 login name password {MARKER}\n")
+    monkeypatch.setenv("NETRC", str(netrc))
+
+    async def scenario():
+        async with failing_client("sync", "closed", monkeypatch) as client:
+            error = await fail(client, "list")
+            assert "Authorization" not in error.request.headers
+            assert error.request.headers["transloadit-client"].startswith("python-sdk:")
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("mode", ["sync", "async"])
+@pytest.mark.parametrize("operation", ["list", "get assembly"])
+@pytest.mark.parametrize("address", ["127.0.0.1:port", "127.0.0.1:99999", "[invalid"])
+def test_error_of_an_invalid_proxy_does_not_contain_its_password(mode, operation, address, monkeypatch):
+    async def scenario():
+        async with failing_client(mode, "refused", monkeypatch) as client:
+            monkeypatch.setenv("http_proxy", f"http://name:{MARKER}@{address}")
+            client.auth_key = client.auth_secret = "other"
+            client.request._sign_data = lambda message: "signature"
+            assert find_marker(await fail(client, operation)) == []
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("cls", [Transloadit, AsyncTransloadit])
+def test_repr_of_the_client_does_not_contain_credentials(cls):
+    client = cls("auth-key", "auth-secret")
+    for value in (client, client.request, client.new_assembly(), client.new_template("name")):
+        assert "auth-" not in repr(value) + str(value)

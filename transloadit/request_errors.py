@@ -6,12 +6,16 @@ from urllib.parse import urlsplit
 
 import requests
 from aiohttp import RequestInfo
+from aiohttp.client_reqrep import ConnectionKey
+from multidict import CIMultiDict, CIMultiDictProxy
+from requests.structures import CaseInsensitiveDict
 from urllib3.connection import HTTPConnection
 from urllib3.connectionpool import ConnectionPool
 from urllib3.response import BaseHTTPResponse
 from yarl import URL
 
 HIDDEN = "[hidden]"
+CREDENTIAL_HEADERS = {"authorization", "proxy-authorization", "cookie"}
 
 
 @contextmanager
@@ -83,6 +87,7 @@ def _clean_text(text, texts):
     for url in texts:
         # The library can have added a query to the URL that this module knows.
         text = re.sub(re.escape(url) + r"(?:[?&]\S*)?", HIDDEN, text)
+    text = re.sub(r"(?<=//)[^\s/@]+@", "", text)  # The name and password of a proxy.
     # The libraries can encode a URL in a different way.
     return re.sub(r"\S+", lambda word: HIDDEN if re.search("(?:params|signature)=", word[0]) else word[0], text)
 
@@ -94,20 +99,27 @@ def _origin(url):
         return URL()
 
 
+def _clean_headers(headers):
+    return [(name, value) for name, value in headers.items() if name.lower() not in CREDENTIAL_HEADERS]
+
+
 def _clean_value(value, texts):
     if isinstance(value, str):
         return _clean_text(value, texts)
     if isinstance(value, URL):
         return _origin(value)
     if isinstance(value, RequestInfo):
-        return RequestInfo(_origin(value.url), value.method, value.headers, _origin(value.real_url))
+        headers = CIMultiDictProxy(CIMultiDict(_clean_headers(value.headers)))
+        return RequestInfo(_origin(value.url), value.method, headers, _origin(value.real_url))
     if isinstance(value, (HTTPConnection, ConnectionPool, BaseHTTPResponse, requests.Response)):
         return None  # Holds the last request or its URL.
+    if isinstance(value, ConnectionKey):
+        return value._replace(proxy=value.proxy and _origin(value.proxy), proxy_auth=None)
     if _is_request(value):
         request = requests.PreparedRequest()  # Without the body, which can be signed too.
         request.method = value.method
         request.url = str(_origin(value.url))
-        request.headers = value.headers
+        request.headers = CaseInsensitiveDict(_clean_headers(value.headers or {}))
         return request
     if type(value) in (list, tuple):
         return type(value)(_clean_value(item, texts) for item in value)
