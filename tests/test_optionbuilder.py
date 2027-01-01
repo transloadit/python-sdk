@@ -60,3 +60,39 @@ class OptionBuilderTest(unittest.TestCase):
 
         option_builder.remove_step("resize")
         self.assertEqual(list(option_builder.get_options()["steps"]), ["encode"])
+
+    def test_assembly_options_omit_steps_when_only_template_id(self):
+        # A template-only Assembly must not send a "steps" key at all: newer
+        # Console Templates reject replacement Steps, and an empty {} counts as
+        # replacing. See api2#13215.
+        option_builder = OptionBuilder({"template_id": "foo"})
+
+        options = option_builder.get_assembly_options()
+        self.assertNotIn("steps", options)
+        self.assertEqual(options, {"template_id": "foo"})
+
+    def test_assembly_options_drop_caller_supplied_empty_steps(self):
+        # Even if the caller passes an explicit empty steps object alongside a
+        # template, it must not be forwarded as a replacement.
+        option_builder = OptionBuilder({"template_id": "foo", "steps": {}})
+
+        self.assertNotIn("steps", option_builder.get_assembly_options())
+
+    def test_assembly_options_send_steps_when_a_step_is_set(self):
+        option_builder = OptionBuilder({"template_id": "foo"})
+        option_builder.add_step("resize", "/image/resize", {"width": 70})
+
+        options = option_builder.get_assembly_options()
+        self.assertEqual(
+            options["steps"],
+            {"resize": {"robot": "/image/resize", "width": 70}},
+        )
+        self.assertEqual(options["template_id"], "foo")
+
+    def test_get_options_still_includes_empty_steps(self):
+        # Template create/update relies on get_options() always carrying a
+        # "steps" key (Template.create pops it unconditionally), so the
+        # Assembly-only change must not touch this.
+        option_builder = OptionBuilder({"template_id": "foo"})
+
+        self.assertEqual(option_builder.get_options(), {"template_id": "foo", "steps": {}})

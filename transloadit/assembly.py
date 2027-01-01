@@ -114,7 +114,7 @@ class Assembly(optionbuilder.OptionBuilder):
                 available if 'resumable' is set to 'True'. Defaults to 3 if not specified.
                 Also caps consecutive status rate limits when wait=True; exhaustion raises AssemblyPollingError with recovery details.
         """
-        data = self.get_options()
+        data = self.get_assembly_options()
         file_positions, missing_file_positions = self._snapshot_file_positions()
         tus_retries = retries
         poll_retries = retries

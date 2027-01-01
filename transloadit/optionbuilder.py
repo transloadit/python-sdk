@@ -51,3 +51,16 @@ class OptionBuilder:
         options = copy.deepcopy(self.options)
         options["steps"] = self.steps
         return options
+
+    def get_assembly_options(self):
+        """
+        Like :meth:`get_options`, but omit an empty ``steps`` object so a
+        template-only Assembly does not send a Steps replacement. Newer Console
+        Templates reject replacement Steps, and an empty ``{}`` counts as
+        replacing. Templates are unaffected and keep using
+        :meth:`get_options`. See transloadit/api2#13215.
+        """
+        options = self.get_options()
+        if not options.get("steps"):
+            options.pop("steps", None)
+        return options

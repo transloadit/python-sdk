@@ -95,7 +95,7 @@ class AsyncAssembly(optionbuilder.OptionBuilder):
         files. Consequently, cancellation and timeout cleanup may take longer than
         the requested deadline. Multipart uploads drain any active file read too.
         """
-        data = self.get_options()
+        data = self.get_assembly_options()
         file_positions, missing_file_positions = self._snapshot_file_positions()
         tus_retries = retries
         poll_retries = retries
